@@ -3,7 +3,8 @@
  * board.h - what the board says about its Bluetooth controller: which UART
  * it is on, how fast the line may run, the address the platform has for
  * it, and how its power is switched. Everything is read from the device
- * tree the firmware hands over; nothing is configured.
+ * tree the firmware hands over; nothing is configured. mailbox.resource is
+ * opened only where the tree points to the firmware (the Pi 4 and CM4).
  */
 
 #ifndef BTUART_BOARD_H
@@ -23,6 +24,7 @@ enum BoardPower : UBYTE
 {
     BOARD_POWER_NONE,    /* the board has no power line we can drive */
     BOARD_POWER_MAILBOX, /* a line of the firmware's GPIO expander, through mailbox.resource */
+    BOARD_POWER_GPIO,    /* a line of the BCM2712's GPIO block, driven directly */
 };
 
 #define BOARD_PINS_MAX 8u /* the UART's signals a board may name: four are used */
@@ -32,7 +34,7 @@ struct BoardPin
 {
     UBYTE number;   /* the pin */
     UBYTE function; /* what the pin is switched to, as the pin controller's register counts */
-    UBYTE pull;     /* its pull resistor, as bcm_gpio.h counts */
+    UBYTE pull;     /* its pull resistor, as the pin controller's kind counts it */
 };
 
 struct BoardPinController; /* a kind of pin controller; board.c knows them */
@@ -49,7 +51,9 @@ struct Board
     const struct BoardPinController *pinController;   /* its kind */
     struct BoardPin       pins[BOARD_PINS_MAX];       /* the UART's signals */
     ULONG                 pinCount;                   /* how many the device tree named */
-    APTR                  mailboxBase;                /* mailbox.resource */
+    UBYTE                 pinLayout;                  /* the pin controller's registers, as its kind numbers them */
+    APTR                  mailboxBase;                /* mailbox.resource; NULL where the tree needs none */
+    APTR                  powerRegisters;             /* the GPIO block of the power line (BOARD_POWER_GPIO) */
     const struct H4Extra *extras;                     /* the chip's own packet types */
     ULONG                 extraCount;                 /* how many */
     ULONG                 powerLine;                  /* the power line's number, as its driver counts */

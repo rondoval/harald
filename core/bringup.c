@@ -4,8 +4,8 @@
  *
  * A table of steps, run in order, one command each:
  *
- *   1. Reset and read the version. The setup module is chosen now, from the
- *      attach identity and the version.
+ *   1. Reset, wait, and read the version. The setup module is chosen now,
+ *      from the attach identity and the version.
  *   2. The module runs. After a firmware load the machine starts again from
  *      Reset and reads everything afresh.
  *   3. Features and supported commands are read; each further command is
@@ -19,6 +19,7 @@
 #include "core/core_private.h"
 
 #define OCTET_BITS 8u                   /* bits in an octet */
+#define BRINGUP_RESET_WAIT 100u         /* ms after Reset completes, before the next command */
 #define CONNECTION_ACCEPT_TIMEOUT 0x7D00u /* 20 s in slots: how long a connection request waits for us */
 
 /* Event mask before the feature-dependent events: everything up to
@@ -539,6 +540,19 @@ static void bringup_finished(struct Core *core)
 }
 
 /**
+ * bringup_reset_waited() - The wait after Reset is over: run the next step.
+ * @context: the core
+ *
+ * A controller can answer Reset before it is ready for the next command
+ * (seen on a BCM4345C0 on a UART, just powered up). Every controller is
+ * given the wait, since the chip is not known before Reset.
+ */
+static void bringup_reset_waited(APTR context)
+{
+    bringup_run(context);
+}
+
+/**
  * bringup_step_done() - A step's command ended.
  * @core: the core
  * @context: unused
@@ -560,6 +574,11 @@ static void bringup_step_done(struct Core *core, APTR context, const struct Comm
         return;
     }
     core->bringup.step++;
+    if (step->opcode == HCI_RESET)
+    {
+        timer_arm(&core->timers, &core->bringup.timer, BRINGUP_RESET_WAIT, bringup_reset_waited, core);
+        return;
+    }
     bringup_run(core);
 }
 

@@ -314,7 +314,7 @@ static ULONG pl011_service(struct Uart *uart, UBYTE *received, ULONG room, ULONG
  *
  * Return: TRUE when no buffer is being sent, the FIFO is empty and no octet is on its way out.
  */
-static BOOL pl011_idle(const struct Uart *uart)
+static BOOL pl011_idle(struct Uart *uart)
 {
     ULONG flags = mmio_read32(pl011_register(uart, PL011_FR));
 

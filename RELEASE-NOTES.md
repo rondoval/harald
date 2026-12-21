@@ -1,5 +1,17 @@
 # Release notes - Harald 0.1
 
+## Since 0.1, not released yet
+
+* **The built-in chip of the Raspberry Pi 5, CM5 and Pi 500** (`btuart.device`), under an
+  Emu68 built for them (tested with 1.1.0-beta.2). On a CM5 Lite a speaker was paired and
+  played to; keyboards and mice have not been tried there yet. The Pi 5 and Pi 500 are
+  untried, and so are the first Pi 5 boards (BCM2712 stepping C0), whose pin settings come from
+  documentation. These boards need no `mailbox.resource`: the CM5 Lite played without it.
+* **Starting a controller** waits a tenth of a second after resetting it, which a Raspberry
+  Pi's built-in chip needs just after power-up.
+
+## Harald 0.1
+
 The first release. Harald is a wireless host stack for AmigaOS 3.2: it works with Bluetooth
 keyboards, mice and headphones, through a USB adapter or the built-in chip of a Raspberry Pi 4
 or CM4. Install it with the Installer script in the archive; `Harald.readme` has

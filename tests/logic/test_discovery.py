@@ -6,7 +6,7 @@ import struct
 import pytest
 
 from support import (DATA_COMPLETE_NAME, DATA_SHORTENED_NAME, INQUIRY, INQUIRY_CANCEL, REMOTE_NAME_REQUEST,
-                     REMOTE_NAME_REQUEST_CANCEL, EVENT_INQUIRY_RESULT_WITH_RSSI,
+                     REMOTE_NAME_REQUEST_CANCEL, EVENT_INQUIRY_RESULT_WITH_RSSI, RESET_WAITED,
                      Controller, address, command, eir_field, event, events, extended_inquiry_result,
                      hardware_error, inquiry_complete, inquiry_response, inquiry_result, opcodes, packet,
                      remote_name_complete)
@@ -451,8 +451,8 @@ def test_a_new_discovery_forgets_the_devices_of_the_last(core):
 @pytest.mark.covers("CORE_EVENT_DISCOVERY_DONE", "HCI_EVENT_HARDWARE_ERROR", "core_discover")
 def test_a_controller_reset_ends_a_discovery_and_the_controller_is_brought_up_again(core, phase):
     until = [] if phase == "inquiring" else [*named((A, -40)), inquiry_complete(), "auto"]
-    steps = core(*inquiring(*until, hardware_error(), "discover", "auto", "discover"))
-    reset, refused, _, running = steps[-4:]
+    steps = core(*inquiring(*until, hardware_error(), "discover", "auto", *RESET_WAITED, "discover"))
+    reset, refused, running = steps[-6], steps[-5], steps[-1]
     assert reset.events == [f"discovery_done=0,{UNSPECIFIED}", "state=starting"]
     assert refused["result"] == NOT_RUNNING
     assert running["result"] == OK

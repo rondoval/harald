@@ -3,7 +3,7 @@
 Harald is a wireless host stack for AmigaOS 3.2 on the 68k. It works with Bluetooth keyboards,
 mice, headphones and speakers, through a USB adapter on the
 [Neptune](https://github.com/rondoval/neptune-usb-stack) USB stack or through the built-in chip
-of a Raspberry Pi 4 or CM4 in a PiStorm. It is written from the public specifications and
+of a Raspberry Pi 4, CM4, Pi 5 or CM5 in a PiStorm. It is written from the public specifications and
 released under the Mozilla Public License 2.0.
 
 This is the first release, 0.1. [RELEASE-NOTES.md](RELEASE-NOTES.md) says what has been tried
@@ -26,9 +26,11 @@ with real devices and what has not: please read it.
   - a USB adapter, with the Neptune USB stack 6.4 or newer: its `bthci.usbclass` carries the
     adapter's traffic. After installing Neptune, open Neptune USB once and save, so that the
     class loads at every start.
-  - the built-in chip of a Raspberry Pi 4 or CM4 under Emu68 (PiStorm), through Harald's own
-    `btuart.device`. It needs `gic400.library`, `devicetree.resource` and `mailbox.resource`,
-    which Emu68 and its driver stack provide.
+  - the built-in chip of a Raspberry Pi 4, CM4, Raspberry Pi 5, CM5 or Pi 500 under Emu68
+    (PiStorm), through Harald's own `btuart.device`. It needs `gic400.library` and
+    `devicetree.resource`, and on the Pi 4 and CM4 `mailbox.resource` too, which Emu68 and its
+    driver stack provide. The Pi 5, CM5 and Pi 500 need an Emu68 built for them (tested with
+    1.1.0-beta.2).
 
   The firmware these controllers need is in the archive, and the Installer copies it to
   `DEVS:Firmware/`.
@@ -132,7 +134,10 @@ publish a trace that covers a pairing you still use.
 - **USB adapters: only the Realtek RTL8761B has been tested.** The firmware for the RTL8761A
   and RTL8761CU is included. An adapter that needs no firmware should work too; one that needs
   firmware Harald does not know will not start.
-- **The built-in chip has been tested on a CM4 only,** not on a Raspberry Pi 4.
+- **The built-in chip has been tested on a CM4 and a CM5 Lite,** not on a Raspberry Pi 4,
+  Pi 5 or Pi 500. On the CM5 Lite a speaker was paired and played to; keyboards and mice
+  have not been tried there yet. The first Raspberry Pi 5 boards (BCM2712 stepping C0) are
+  untried: their pin settings come from documentation, not from a board.
 
 ## Not supported yet
 
@@ -142,8 +147,6 @@ Planned:
 - **Serial port** (RFCOMM, SPP): serial links to phones, GPS receivers, modules.
 - **Networking** (PAN): a network connection through a phone or an access point.
 - **LE Secure Connections** pairing.
-- **The Raspberry Pi 5's built-in chip:** it sits on another kind of UART, which Emu68 does not
-  hand to the 68k side yet.
 - **The built-in chips of the Raspberry Pi 3B, 3B+, 3A+ and Zero 2 W:** their firmware is
   already in the archive, but we have none of these boards. It needs somebody who has one and
   is willing to test.

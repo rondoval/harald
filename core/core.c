@@ -214,6 +214,7 @@ void core_set_state(struct Core *core, UBYTE state)
 void core_teardown(struct Core *core)
 {
     command_flush(core);
+    timer_cancel(&core->timers, &core->bringup.timer);
     timer_cancel(&core->timers, &core->realtek.timer);
     timer_cancel(&core->timers, &core->broadcom.timer);
     core->firmwareWanted = FALSE;

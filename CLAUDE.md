@@ -75,7 +75,9 @@ tests/run.sh host       # the logic tier and the gates (tests/README.md)
   `dist/Install-Harald`, and the lists of what it copies and what to delete in both readmes.
 - **A board for `btuart.device`:** what differs between boards is read from the device tree in
   `board.c` (UART, pins, power line, speed); a new kind of UART is a second `struct UartOps`
-  beside `pl011.c`.
+  beside `pl011.c`. On the BCM2712 (Pi 5, CM5, Pi 500) everything comes from the device tree
+  first: mailbox.resource is obsolete on that generation (Emu68's author's advice), opened only
+  where the device tree points to the firmware (the Pi 4 / CM4 case), never required.
 - **Something on the Amiga to look at hardware with:** the rig programs in `tests/rig/` are
   built, never installed. `HciTest` drives a transport unit with the stack stopped, `DtDump`
   prints the device tree, `PinPeek` the GPIO pins' functions and pulls, `AhiTone` plays a tone

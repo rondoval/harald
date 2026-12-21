@@ -166,6 +166,7 @@ BOOL unit_open(struct BtuartUnit *unit)
     unit->uart.registers = base->board.uartRegisters;
     unit->uart.clock = base->board.uartClock;
     unit->uart.left = 0;
+    unit->uart.status = 0;
     unit->uart.held = TRUE;
 
     Disable();

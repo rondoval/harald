@@ -3,8 +3,8 @@
 flight, how an event ends it, the credits the controller gives, the timeouts, and what a malformed packet does."""
 import pytest
 
-from support import (RESET, WRITE_EXTENDED_INQUIRY_RESPONSE, WRITE_LOCAL_NAME, WRITE_SCAN_ENABLE, BRINGUP, INQUIRY,
-                     READ_BD_ADDR, READ_LOCAL_VERSION_INFORMATION, Controller, command, complete, events,
+from support import (RESET, RESET_WAITED, WRITE_EXTENDED_INQUIRY_RESPONSE, WRITE_LOCAL_NAME, WRITE_SCAN_ENABLE, BRINGUP,
+                     INQUIRY, READ_BD_ADDR, READ_LOCAL_VERSION_INFORMATION, Controller, command, complete, events,
                      hardware_error, opcodes, packet, status)
 
 pytestmark = pytest.mark.logic
@@ -146,17 +146,17 @@ def test_a_refused_packet_does_not_arm_the_command_timer(core):
 
 @pytest.mark.covers("HCI_EVENT_HARDWARE_ERROR", "CORE_EVENT_STATE")
 def test_a_hardware_error_while_running_brings_the_controller_up_again(core):
-    steps = core(*running(hardware_error(0x10), "auto"))
-    error, auto = steps[-2:]
+    steps = core(*running(hardware_error(0x10), "auto", *RESET_WAITED))
+    error, auto = steps[-4], steps[-1]
     assert error.events == ["state=starting"] and error.opcodes == [RESET]
     assert auto.state == "running" and auto.events == ["state=running"]
-    assert opcodes(steps[-2:]) == BRINGUP
+    assert opcodes(steps[-4:]) == BRINGUP
 
 
 @pytest.mark.covers("HCI_EVENT_HARDWARE_ERROR")
 def test_a_hardware_error_forgets_the_commands_queued(core):
-    steps = core(*running("name=X", "scan=1,1", hardware_error(), "auto"))
-    assert opcodes(steps[-2:]) == BRINGUP            # the name and the scan mode once, as the bring-up writes them
+    steps = core(*running("name=X", "scan=1,1", hardware_error(), "auto", *RESET_WAITED))
+    assert opcodes(steps[-4:]) == BRINGUP            # the name and the scan mode once, as the bring-up writes them
     assert steps[-1]["unanswered"] == "0"
 
 
@@ -204,7 +204,7 @@ def test_a_malformed_packet_is_dropped_whole(core, hex_packet):
 @pytest.mark.covers("HCI_EVENT_COMMAND_COMPLETE", "CORE_EVENT_STATE")
 def test_a_command_complete_without_return_parameters_is_a_failure_of_the_command(core, opcode):
     answers = [step for step in Controller().answers() if not step.startswith(f"reply={opcode:04x}:")]
-    steps = core(*answers, f"reply={opcode:04x}:", "start", "auto")
+    steps = core(*answers, f"reply={opcode:04x}:", "start", "auto", *RESET_WAITED * 3)
     found = opcodes(steps)
     assert found.count(opcode) == 3 and steps[-1].state == "failed"         # CORE_BRINGUP_ATTEMPTS_MAX
     assert events(steps) == ["state=starting", "state=failed"]
