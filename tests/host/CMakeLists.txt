@@ -62,6 +62,14 @@ add_executable(LogicPlayer ${ROOT}/tests/logic/player.c ${HARALD_PLAYER_SOURCES}
 target_compile_options(LogicPlayer PRIVATE -O1 -g ${SANITIZE} ${HARALD_WARNINGS})
 target_link_options(LogicPlayer PRIVATE ${SANITIZE} -Wl,--gc-sections)
 
+# The source's and the remote control's lists both hold the core's reader.
+set(LOGIC_SERVICE_SOURCES ${HARALD_SERVICE_SOURCES} ${HARALD_PLAYER_SOURCES} ${HARALD_SBC_SOURCES}
+    ${HARALD_AUDIO_SOURCES} ${HARALD_REMOTE_SOURCES})
+list(REMOVE_DUPLICATES LOGIC_SERVICE_SOURCES)
+add_executable(LogicService ${ROOT}/tests/logic/service.c ${LOGIC_SERVICE_SOURCES} $<TARGET_OBJECTS:harness>)
+target_compile_options(LogicService PRIVATE -O1 -g ${SANITIZE} ${HARALD_WARNINGS})
+target_link_options(LogicService PRIVATE ${SANITIZE} -Wl,--gc-sections)
+
 add_executable(LogicWords ${ROOT}/tests/logic/words.c ${ROOT}/tools/words.c ${ROOT}/prefs/listing.c $<TARGET_OBJECTS:harness>)
 target_compile_options(LogicWords PRIVATE -O1 -g ${SANITIZE} ${HARALD_WARNINGS})
 target_link_options(LogicWords PRIVATE ${SANITIZE} -Wl,--gc-sections)

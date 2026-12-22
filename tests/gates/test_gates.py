@@ -26,7 +26,7 @@ TRACEABILITY = TESTS / "TRACEABILITY.md"
 def items() -> list[trace.Item]:
     """What the tests must cover: the platform's calls into the core, the events the core tells the
     platform, the HCI events it takes, the bring-up's commands, and the interfaces of the HID host, of the audio
-    service's source, remote control and player, and of btuart.device's portable parts."""
+    service's source, remote control, player and decisions, and of btuart.device's portable parts."""
     header = (ROOT / "core" / "core.h").read_text()
     listed = [trace.Item("core calls", name) for name in re.findall(r"^\w[\w \*]*?\b(core_\w+)\(", header, re.M)]
     listed += [trace.Item("core events", name) for name in re.findall(r"^    (CORE_EVENT_\w+),", header, re.M)]
@@ -35,7 +35,8 @@ def items() -> list[trace.Item]:
     bringup = (ROOT / "core" / "bringup.c").read_text()
     listed += [trace.Item("bring-up commands", name)
                for name in re.findall(r"^    \{(HCI_\w+),", bringup, re.M) if name != "HCI_NO_OPERATION"]
-    return listed + hid_items() + audio_items() + remote_items() + player_items() + transport_items()
+    return listed + hid_items() + audio_items() + remote_items() + player_items() + service_items() +\
+        transport_items()
 
 
 def hid_items() -> list[trace.Item]:
@@ -81,6 +82,17 @@ def player_items() -> list[trace.Item]:
     """What the tests must cover of the player: the platform's calls into it."""
     header = (ROOT / "audio" / "player.h").read_text()
     return [trace.Item("player calls", name) for name in re.findall(r"^\w[\w \*]*?\b(player_\w+)\(", header, re.M)]
+
+
+def service_items() -> list[trace.Item]:
+    """What the tests must cover of the audio service's decisions: the platform's calls into them and the calls they
+    make."""
+    header = (ROOT / "audio" / "service.h").read_text()
+    listed = [trace.Item("audio service calls", name)
+              for name in re.findall(r"^\w[\w \*]*?\b(audio_service_\w+)\(", header, re.M)]
+    listed += [trace.Item("audio service ops", f"AudioServiceOps.{name}")
+               for name in re.findall(r"^    \w+ \(\*(\w+)\)\(APTR context", header, re.M)]
+    return listed
 
 
 def transport_items() -> list[trace.Item]:

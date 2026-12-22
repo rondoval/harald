@@ -55,6 +55,16 @@ emu68_logic_program(LogicPlayer
     INCLUDES ${PROJECT_SOURCE_DIR}
     OPTIONS ${HARALD_WARNINGS})
 
+# The audio service's decisions (audio/service.c) with the real source, remote control and player.
+# The source's and the remote control's lists both hold the core's reader.
+set(LOGIC_SERVICE_SOURCES ${HARALD_SERVICE_SOURCES} ${HARALD_PLAYER_SOURCES} ${HARALD_SBC_SOURCES}
+    ${HARALD_AUDIO_SOURCES} ${HARALD_REMOTE_SOURCES})
+list(REMOVE_DUPLICATES LOGIC_SERVICE_SOURCES)
+emu68_logic_program(LogicService
+    SOURCES service.c ${LOGIC_SERVICE_SOURCES}
+    INCLUDES ${PROJECT_SOURCE_DIR}
+    OPTIONS ${HARALD_WARNINGS})
+
 # What Harald's programs say of a device (tools/words.c).
 emu68_logic_program(LogicWords
     SOURCES words.c ${PROJECT_SOURCE_DIR}/tools/words.c ${PROJECT_SOURCE_DIR}/prefs/listing.c

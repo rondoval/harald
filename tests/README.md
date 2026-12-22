@@ -70,6 +70,12 @@ step that made it, with the player's counters and its queue. The `player` fixtur
 `logic/playersupport.py` has the steps, the formulas for what a configuration must give, and reads
 the packets with the references of `sbcsupport.py` and `avdtpsupport.py`.
 
+`logic/service.c` is LogicService: the audio service's decisions (`audio/service.h`: the sink, the
+player's start and stop, the volume) with the real source, remote control and player, and a stack
+that knows the devices the script says. Every call the service makes to change something is printed
+after its step. The `service` fixture runs it; `logic/servicesupport.py` has the devices and the
+scripts that take a sink to a stream and to its volume.
+
 - `logic/conftest.py` has the `core` fixture: `core(*steps)` returns the state after each step.
   `{dir}` in a step stands for the test's own drawer (`core.dir`), for the files a step names.
 - `logic/support.py` has what tests share: `Step`, the packet builders, and `Controller`, whose

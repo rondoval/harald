@@ -2,7 +2,7 @@
 
 Written by the suite's host tier (`run.sh host` rewrites it): every item the suite must cover, with the tests that cover it.
 
-**Uncovered: 0** of 231 items; known gaps: 0.
+**Uncovered: 0** of 262 items; known gaps: 0.
 
 ## core calls
 
@@ -299,6 +299,47 @@ Written by the suite's host tier (`run.sh host` rewrites it): every item the sui
 | player_stop | `logic/test_player.py::test_a_second_start_resets_the_counters_and_the_state`, `logic/test_player.py::test_player_stop_drops_what_waits_and_what_is_carried`, `logic/test_player.py::test_sound_after_a_stop_is_ignored` and 1 more |
 | player_samples | `logic/test_player.py::test_a_channel_that_fills_up_part_way_keeps_the_rest_for_player_writable`, `logic/test_player.py::test_a_failed_send_does_not_hold_back_the_packets_behind_it`, `logic/test_player.py::test_a_failed_send_loses_that_packet_and_counts_it` and 29 more |
 | player_writable | `logic/test_player.py::test_a_channel_that_fills_up_part_way_keeps_the_rest_for_player_writable`, `logic/test_player.py::test_a_failed_send_does_not_hold_back_the_packets_behind_it`, `logic/test_player.py::test_a_failed_send_loses_that_packet_and_counts_it` and 6 more |
+
+## audio service calls
+
+| Item | Tests |
+|---|---|
+| audio_service_size | `logic/test_service.py::test_a_player_connects_to_the_first_paired_sink_and_its_sound_goes_out_on_the_media_channel` |
+| audio_service_init | `logic/test_service.py::test_a_player_connects_to_the_first_paired_sink_and_its_sound_goes_out_on_the_media_channel` |
+| audio_service_chosen | `logic/test_service.py::test_the_sink_the_user_chose_before_goes_before_the_first_paired_one`, `logic/test_service.py::test_when_the_chosen_sink_is_not_paired_the_first_paired_one_is_used` |
+| audio_service_stop | `logic/test_service.py::test_stop_closes_every_channel` |
+| audio_service_adapter_running | `logic/test_service.py::test_when_an_adapter_runs_the_sink_is_connected_to_once_and_its_stream_is_suspended_as_nobody_plays` |
+| audio_service_adapter_removed | `logic/test_service.py::test_a_sink_whose_adapter_is_gone_is_let_go_and_connected_to_again_when_the_adapter_is_back`, `logic/test_service.py::test_another_adapters_removal_leaves_the_sink_alone` |
+| audio_service_connected | `logic/test_service.py::test_a_sink_that_connects_by_itself_while_a_player_plays_is_played_to`, `logic/test_service.py::test_a_sink_that_connects_while_nobody_plays_is_the_sink_and_nothing_is_opened` |
+| audio_service_device_changed | `logic/test_service.py::test_a_sink_that_is_forgotten_while_it_is_not_connected_is_not_connected_to_again`, `logic/test_service.py::test_a_sink_that_is_forgotten_while_it_streams_is_not_connected_to_again_once_its_connection_ended`, `logic/test_service.py::test_a_sink_whose_connection_ended_is_connected_to_again_by_the_next_player` and 2 more |
+| audio_service_answer | `logic/test_service.py::test_a_sink_without_a_kept_block_is_asked_for_its_records_first_and_played_to_after_the_answer` |
+| audio_service_channel_opened | `logic/test_service.py::test_a_player_connects_to_the_first_paired_sink_and_its_sound_goes_out_on_the_media_channel` |
+| audio_service_channel_incoming | `logic/test_service.py::test_a_remote_control_channel_the_sink_opens_is_the_remote_controls`, `logic/test_service.py::test_a_sink_that_opens_the_stream_set_up_channel_is_answered_and_becomes_the_sink` |
+| audio_service_channel_closed | `logic/test_service.py::test_when_the_media_channel_closes_nothing_more_is_sent_and_the_next_player_sets_the_stream_up_again` |
+| audio_service_channel_data | `logic/test_service.py::test_a_player_connects_to_the_first_paired_sink_and_its_sound_goes_out_on_the_media_channel`, `logic/test_service.py::test_the_volume_keys_of_a_sink_without_a_volume_change_the_sound_and_come_back_to_full` |
+| audio_service_channel_writable | `logic/test_service.py::test_a_packet_the_channel_had_no_room_for_goes_out_when_there_is_room` |
+| audio_service_play | `logic/test_service.py::test_a_pause_suspends_the_stream_and_the_next_player_starts_it_again`, `logic/test_service.py::test_a_player_connects_to_the_first_paired_sink_and_its_sound_goes_out_on_the_media_channel`, `logic/test_service.py::test_a_sink_whose_connection_ended_is_connected_to_again_by_the_next_player` and 2 more |
+| audio_service_samples | `logic/test_service.py::test_a_player_connects_to_the_first_paired_sink_and_its_sound_goes_out_on_the_media_channel`, `logic/test_service.py::test_sound_from_a_player_that_started_before_the_service_counts_as_its_start` |
+| audio_service_pause | `logic/test_service.py::test_a_pause_suspends_the_stream_and_the_next_player_starts_it_again` |
+| audio_service_set_volume | `logic/test_service.py::test_a_sink_with_a_volume_of_its_own_tells_it_and_has_it_set`, `logic/test_service.py::test_a_volume_without_a_sink_is_not_kept`, `logic/test_service.py::test_the_sound_for_a_sink_with_a_volume_of_its_own_is_not_scaled` and 1 more |
+| audio_service_set_sink | `logic/test_service.py::test_choosing_a_device_that_is_no_paired_sink_keeps_the_choice_and_changes_nothing_else`, `logic/test_service.py::test_choosing_another_sink_keeps_the_choice_and_closes_the_first_ones_stream` |
+| audio_service_state | `logic/test_service.py::test_a_player_connects_to_the_first_paired_sink_and_its_sound_goes_out_on_the_media_channel`, `logic/test_service.py::test_a_sink_with_a_volume_of_its_own_tells_it_and_has_it_set` |
+| audio_service_time | `logic/test_service.py::test_a_sink_that_does_not_answer_is_given_up_when_its_time_is_over` |
+| audio_service_wait | `logic/test_service.py::test_a_sink_that_does_not_answer_is_given_up_when_its_time_is_over` |
+
+## audio service ops
+
+| Item | Tests |
+|---|---|
+| AudioServiceOps.devices | `logic/test_service.py::test_a_player_connects_to_the_first_paired_sink_and_its_sound_goes_out_on_the_media_channel` |
+| AudioServiceOps.device | `logic/test_service.py::test_a_player_connects_to_the_first_paired_sink_and_its_sound_goes_out_on_the_media_channel` |
+| AudioServiceOps.load | `logic/test_service.py::test_a_player_connects_to_the_first_paired_sink_and_its_sound_goes_out_on_the_media_channel` |
+| AudioServiceOps.store | `logic/test_service.py::test_a_sink_without_a_kept_block_is_asked_for_its_records_first_and_played_to_after_the_answer`, `logic/test_service.py::test_the_version_in_a_sinks_record_is_kept_with_its_bond` |
+| AudioServiceOps.choose | `logic/test_service.py::test_choosing_a_device_that_is_no_paired_sink_keeps_the_choice_and_changes_nothing_else`, `logic/test_service.py::test_choosing_another_sink_keeps_the_choice_and_closes_the_first_ones_stream` |
+| AudioServiceOps.query | `logic/test_service.py::test_a_sink_without_a_kept_block_is_asked_for_its_records_first_and_played_to_after_the_answer` |
+| AudioServiceOps.open | `logic/test_service.py::test_a_player_connects_to_the_first_paired_sink_and_its_sound_goes_out_on_the_media_channel`, `logic/test_service.py::test_after_a_channel_that_could_not_be_opened_the_next_player_tries_again` |
+| AudioServiceOps.close | `logic/test_service.py::test_a_sink_that_does_not_answer_is_given_up_when_its_time_is_over`, `logic/test_service.py::test_stop_closes_every_channel` |
+| AudioServiceOps.send | `logic/test_service.py::test_a_player_connects_to_the_first_paired_sink_and_its_sound_goes_out_on_the_media_channel` |
 
 ## transport calls
 

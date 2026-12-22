@@ -112,6 +112,20 @@ def remote(request, tmp_path):
 
 
 @pytest.fixture(params=["vamos", "native"])
+def service(request, tmp_path):
+    """LogicService: run(*steps) -> the state after each step, as ServiceStep."""
+    from servicesupport import ServiceStep
+
+    run = runner(request, tmp_path, "LogicService")
+
+    def steps(*script: str) -> list[ServiceStep]:
+        return [ServiceStep(step) for step in run(*script)]
+
+    steps.dir = run.dir
+    return steps
+
+
+@pytest.fixture(params=["vamos", "native"])
 def avdtp(request, tmp_path):
     """LogicAvdtp: run(*steps) -> the state after each step, as AvdtpStep."""
     from avdtpsupport import AvdtpStep
