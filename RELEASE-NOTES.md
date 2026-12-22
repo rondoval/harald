@@ -1,3 +1,13 @@
+# Release notes - Harald 0.2
+
+**Upgrading from 0.1:** run the installer and restart the Amiga.
+
+## Bug fixes
+
+* **`harald start` no longer crashes on an Amiga without Emu68** (a Vampire, say) that has an
+  old `gic400.library` in `LIBS:`: `btuart.device` now loads it only on a Raspberry Pi 4 or
+  CM4.
+
 # Release notes - Harald 0.1
 
 The first release. Harald is a wireless host stack for AmigaOS 3.2: it works with Bluetooth

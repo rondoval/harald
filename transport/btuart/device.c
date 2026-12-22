@@ -75,7 +75,8 @@ static void device_free(struct BtuartBase *base)
  * @SysBase: exec.library (A6)
  *
  * gic400.library is opened only once the device tree has named a
- * controller, so a machine without one never loads it.
+ * controller, so a machine without one never loads it: gic400.library
+ * 1.0 does not survive its own initialisation without the device tree.
  *
  * Return: the device base; NULL when the board has no controller the
  * device drives, or without gic400.library.
@@ -89,13 +90,13 @@ static struct Device *DevInit(struct Device *device asm("d0"), BPTR segList asm(
     base->segList = segList;
     base->device.dd_Library.lib_Revision = HARALD_REVISION;
     base->unit.base = base;
-    /* The board first: on a machine without the device tree (not Emu68),
-     * gic400.library is never loaded, since an old copy of it does not
-     * survive its own initialisation there. */
-    base->gic400Base = NULL;
-    if (!board_find(SysBase, &base->board) ||
-        (base->gic400Base = OpenLibrary((CONST_STRPTR) "gic400.library", GIC400_VERSION)) == NULL ||
-        !hcit_registry_add(SysBase, deviceName, BTUART_UNIT))
+    BOOL started = board_find(SysBase, &base->board);
+    if (started)
+    {
+        base->gic400Base = OpenLibrary((CONST_STRPTR) "gic400.library", GIC400_VERSION);
+        started = base->gic400Base != NULL && hcit_registry_add(SysBase, deviceName, BTUART_UNIT);
+    }
+    if (!started)
     {
         Kprintf("[btuart] not started\n");
         device_free(base);

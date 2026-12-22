@@ -34,7 +34,7 @@ body:
     attributes:
       label: Harald version
       description: Shown by `Version LIBS:harald.library FULL`.
-      placeholder: "0.1"
+      placeholder: "0.2"
     validations:
       required: true
 

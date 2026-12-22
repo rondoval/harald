@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.14)
-project(harald VERSION 0.1 LANGUAGES C)
+project(harald VERSION 0.2 LANGUAGES C)
 # The one version of the repository: every binary reports it. Bump it here only.
 
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)

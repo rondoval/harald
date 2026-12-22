@@ -6,7 +6,7 @@ mice, headphones and speakers, through a USB adapter on the
 of a Raspberry Pi 4 or CM4 in a PiStorm. It is written from the public specifications and
 released under the Mozilla Public License 2.0.
 
-This is the first release, 0.1. [RELEASE-NOTES.md](RELEASE-NOTES.md) says what has been tried
+This is release 0.2. [RELEASE-NOTES.md](RELEASE-NOTES.md) says what has been tried
 with real devices and what has not: please read it.
 
 ## What it does

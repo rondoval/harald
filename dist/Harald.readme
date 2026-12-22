@@ -7,7 +7,7 @@ the Neptune USB stack or through the built-in chip of a Raspberry Pi 4 or
 CM4 in a PiStorm. It is written from the public specifications and released
 under the Mozilla Public License 2.0.
 
-This is the first release, @VERSION@. RELEASE-NOTES.md says what has been tried
+This is release @VERSION@. RELEASE-NOTES.md says what has been tried
 with real devices and what has not: please read it.
 
 This archive: Harald @VERSION@ for the @CPU@
