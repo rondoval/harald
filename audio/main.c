@@ -495,12 +495,22 @@ static void service_load(struct Service *service)
  * @service: the program
  *
  * The sink the user chose, else the first paired audio sink, is told to
- * the source, which connects to it when it is asked to play.
+ * the source, which connects to it when it is asked to play. A sink there
+ * is already is told again: the source forgets a sink whose connection
+ * ended, and it would refuse to play to it (seen on hardware: a speaker
+ * disconnected, then a player started, and nothing was sent).
  */
 static void service_find_sink(struct Service *service)
 {
     static HaraldHandle devices[DEVICES_MAX];
-    LONG count = service->sink == HARALD_HANDLE_NONE ? HaraldGetDevices(service->session, devices, DEVICES_MAX) : 0;
+
+    if (service->sink != HARALD_HANDLE_NONE)
+    {
+        service_present(service, service->sink);
+        return;
+    }
+
+    LONG count = HaraldGetDevices(service->session, devices, DEVICES_MAX);
     HaraldHandle first = HARALD_HANDLE_NONE;
 
     for (LONG index = 0; index < count && index < (LONG)DEVICES_MAX; index++)
