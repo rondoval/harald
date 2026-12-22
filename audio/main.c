@@ -491,14 +491,13 @@ static void service_load(struct Service *service)
 }
 
 /**
- * service_find_sink() - Look for a sink among the paired devices, when there is none yet.
+ * service_find_sink() - Tell the source of the sink to play to, looking for one when there is none.
  * @service: the program
  *
- * The sink the user chose, else the first paired audio sink, is told to
- * the source, which connects to it when it is asked to play. A sink there
- * is already is told again: the source forgets a sink whose connection
- * ended, and it would refuse to play to it (seen on hardware: a speaker
- * disconnected, then a player started, and nothing was sent).
+ * It is the sink there is, else the one the user chose, else the first
+ * paired audio sink; the source connects to it when it is asked to play.
+ * The sink there is is told again because the source forgets a device
+ * whose connection ended, and does not play to one it does not know.
  */
 static void service_find_sink(struct Service *service)
 {
@@ -533,6 +532,19 @@ static void service_find_sink(struct Service *service)
 }
 
 /**
+ * service_no_sink() - There is no sink any more: forget it and what is known of its volume.
+ * @service: the program
+ */
+static void service_no_sink(struct Service *service)
+{
+    service->sink = HARALD_HANDLE_NONE;
+    service->remoteUp = FALSE;
+    service->absolute = FALSE;
+    service->levelKnown = FALSE;
+    service->gain = PLAYER_GAIN_FULL;
+}
+
+/**
  * service_use() - Play to another sink from now on.
  * @service: the program
  * @device: the sink
@@ -551,11 +563,7 @@ static void service_use(struct Service *service, HaraldHandle device)
         audio_source_release(service->source, service->sink);
         remote_release(service->remote, service->sink);
     }
-    service->sink = HARALD_HANDLE_NONE;
-    service->remoteUp = FALSE;
-    service->absolute = FALSE;
-    service->levelKnown = FALSE;
-    service->gain = PLAYER_GAIN_FULL;
+    service_no_sink(service);
     service_present(service, device);
     if (service->playing)
     {
@@ -740,13 +748,16 @@ static void service_greet_all(struct Service *service)
  * @service: the program
  * @device: the device
  *
- * The sink that is gone stays the sink: the next player connects to it again.
+ * The sink that is gone stays the sink: the next player connects to it
+ * again. One the user has forgotten does not, since connecting to it
+ * would pair with it again: the next player looks for another.
  */
 static void service_gone(struct Service *service, HaraldHandle device)
 {
     struct HaraldDeviceInfo info;
+    BOOL known = (BOOL)(HaraldGetDeviceInfo(device, &info, sizeof(info)) == HARALD_OK);
 
-    if (HaraldGetDeviceInfo(device, &info, sizeof(info)) == HARALD_OK && (info.flags & HARALD_DEVICE_CONNECTED))
+    if (known && (info.flags & HARALD_DEVICE_CONNECTED))
     {
         return;
     }
@@ -757,6 +768,10 @@ static void service_gone(struct Service *service, HaraldHandle device)
         player_stop(&service->player);
         service->remoteUp = FALSE;
         service->absolute = FALSE;
+        if (known && !(info.flags & HARALD_DEVICE_BONDED))
+        {
+            service_no_sink(service);
+        }
     }
 }
 
@@ -781,11 +796,7 @@ static void service_adapter_removed(struct Service *service)
     player_stop(&service->player);
     audio_source_gone(service->source, service->sink);
     remote_gone(service->remote, service->sink);
-    service->sink = HARALD_HANDLE_NONE;
-    service->remoteUp = FALSE;
-    service->absolute = FALSE;
-    service->levelKnown = FALSE;
-    service->gain = PLAYER_GAIN_FULL;
+    service_no_sink(service);
     service->greeted = FALSE;
 }
 
