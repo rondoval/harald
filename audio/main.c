@@ -50,6 +50,7 @@
 #define RECORD_ROOM 128u       /* room for the longest of them */
 #define GAIN_STEP 0x1000u      /* what a volume key of a sink without a volume changes the gain by: a sixteenth */
 #define QUERY_NONE 0           /* no query of a device's service records is under way */
+#define RESUME_MS 3000u        /* how long a sink that connected by itself is given before it is played to again */
 #define CHOICE_FILE "Harald/audio-sink" /* where the chosen sink's address is kept, under ENVARC: and ENV: */
 
 static const char version[] __attribute__((used)) = "$VER: HaraldAudio " TOOL_VERSION;
@@ -83,6 +84,8 @@ struct Service
     BOOL                absolute;   /* the sink's own volume can be set */
     BOOL                remoteUp;   /* the remote control was told of the sink */
     BOOL                timerArmed; /* the timer request is under way */
+    BOOL                resume;     /* resumeDue is valid */
+    ULONG               resumeDue;  /* when the sink that came back is played to again */
     BOOL                quit;       /* the program was told to end */
     UBYTE               block[AUDIO_SOURCE_BLOCK_SIZE]; /* a device's block, on its way to the source */
     struct Player       player;     /* the player */
@@ -804,6 +807,57 @@ static void service_answer(struct Service *service, const struct HaraldEvent *ev
 }
 
 /**
+ * service_resume_later() - The sink opened a channel to us while a player plays and nothing is sent: play to it soon.
+ * @service: the program
+ * @device: the device that opened the channel
+ *
+ * A sink that is switched on connects by itself. No SERVICE_PRESENT says so, and it sets its stream up or
+ * leaves that to us, but does not start it: the player, which never stopped, would go unheard (seen on
+ * hardware: a speaker switched off and on while a radio played). It is given RESUME_MS to finish what it
+ * began, then it is played to as when the player started.
+ */
+static void service_resume_later(struct Service *service, HaraldHandle device)
+{
+    if (service->playing && device == service->sink && !service->player.active && !service->resume)
+    {
+        service->resume = TRUE;
+        service->resumeDue = service_now() + RESUME_MS;
+    }
+}
+
+/**
+ * service_resume_time() - Time passed: play to the sink that came back, when that is due and still wanted.
+ * @service: the program
+ */
+static void service_resume_time(struct Service *service)
+{
+    if (!service->resume || (LONG)(service_now() - service->resumeDue) < 0)
+    {
+        return;
+    }
+    service->resume = FALSE;
+    if (service->playing && service->sink != HARALD_HANDLE_NONE && !service->player.active)
+    {
+        audio_source_play(service->source, service->sink, service->rate, 0);
+    }
+}
+
+/**
+ * service_resume_wait() - Shorten a wait to when the sink that came back is played to.
+ * @service: the program
+ * @wait: the wait so far, in milliseconds
+ *
+ * Return: the wait.
+ */
+static ULONG service_resume_wait(const struct Service *service, ULONG wait)
+{
+    LONG left = (LONG)(service->resumeDue - service_now());
+    ULONG due = left > 0 ? (ULONG)left : 0;
+
+    return service->resume && due < wait ? due : wait;
+}
+
+/**
  * service_channel_open() - A channel is open: one a part opened, or one a device opened on a listener.
  * @service: the program
  * @event: the HARALD_EVENT_CHANNEL_OPEN
@@ -819,6 +873,7 @@ static void service_channel_open(struct Service *service, const struct HaraldEve
     }
     else if (event->listener == service->listenAudio)
     {
+        service_resume_later(service, event->device);
         service_present(service, event->device);
         audio_source_channel_incoming(service->source, event->device, AUDIO_SOURCE_PSM, event->channel, event->value);
     }
@@ -913,7 +968,7 @@ static void service_arm(struct Service *service)
 {
     ULONG source = audio_source_wait(service->source);
     ULONG remote = remote_wait(service->remote);
-    ULONG wait = source < remote ? source : remote;
+    ULONG wait = service_resume_wait(service, source < remote ? source : remote);
 
     if (service->timerArmed)
     {
@@ -984,6 +1039,7 @@ static void service_loop(struct Service *service)
         }
         audio_source_time(service->source, service_now());
         remote_time(service->remote, service_now());
+        service_resume_time(service);
         service_messages(service);
         service->quit = (BOOL)(service->quit || (signals & SIGBREAKF_CTRL_C));
     }
