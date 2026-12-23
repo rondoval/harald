@@ -8,7 +8,11 @@ The suite builds on emu68-common's test harness (`external/emu68-common/testing/
 ./build.sh              # the m68k logic programs are part of the build
 tests/run.sh host       # the logic tier and the gates; no Amiga
 tests/run.sh host -k realtek            # pytest's options pass through
+HARALD_TEST_JOBS=0 tests/run.sh host --pdb   # one test after the other
 ```
+
+The tests run side by side on half the processors, so none may depend on another or write outside
+its own drawer. `HARALD_TEST_JOBS` sets another number.
 
 ## Tiers
 
