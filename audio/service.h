@@ -48,6 +48,9 @@
  * - A sink whose connection ended stays the sink: the next player connects
  *   to it again. One the user has forgotten does not, since connecting to
  *   it would pair with it again: the next player looks for another.
+ * - There is one stream. When the user changes to another sink while a
+ *   player plays, the sink before it closes its stream first; the new one
+ *   is then connected to and played to, without the player's doing.
  * - The stream stays open while the player pauses: it is suspended, and
  *   started again with the next sound.
  * - Volume: the sink's volume is the sink's. AHI's output volume is not

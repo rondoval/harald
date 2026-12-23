@@ -69,6 +69,8 @@ static void stream_started(const struct AudioSource *source, const struct AudioD
  *
  * A change of state ends the second timer: what it waited for belonged to
  * the state left. An idle stream has no sink endpoint and no configuration.
+ * A stream that starts only to be closed at once, for another rate or
+ * because the platform is done with the sink, is not told as started.
  */
 void stream_state(struct AudioSource *source, struct AudioDevice *device, UBYTE state)
 {
@@ -91,7 +93,7 @@ void stream_state(struct AudioSource *source, struct AudioDevice *device, UBYTE 
     {
         device->mayStart = TRUE;
         stream_match_rate(device);
-        if (!device->renew)
+        if (!device->renew && device->wanted != AUDIO_WANT_RELEASE)
         {
             stream_started(source, device);
         }

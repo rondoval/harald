@@ -11,6 +11,8 @@
   play. Before, there was no sound until they connected by themselves or the stack was restarted.
 * **After you forget the headphones or speaker in use,** the next program that plays uses another
   paired one. Before, there was no sound.
+* **Changing to other headphones or another speaker while something plays** ("Play sound here" in
+  the Prefs program) moves the sound there. Before, it stopped until a program started to play again.
 
 # Release notes - Harald 0.1
 

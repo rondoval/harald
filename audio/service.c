@@ -36,6 +36,7 @@ struct AudioService
     UBYTE               preferred[AUDIO_SERVICE_ADDRESS_SIZE]; /* the address of the sink the user chose */
     BOOL                greeted;    /* the sink was connected to once, when the adapter came up */
     BOOL                playing;    /* a player plays: the driver runs */
+    BOOL                blocked;    /* the sink is not played to yet: another device still holds the source's stream */
     BOOL                absolute;   /* the sink's own volume can be set */
     BOOL                remoteUp;   /* the remote control was told of the sink */
     UBYTE               block[AUDIO_SOURCE_BLOCK_SIZE]; /* a device's block, on its way to the source */
@@ -141,16 +142,17 @@ static void service_playback(struct AudioService *service)
  * @device: the device
  * @notice: an enum AudioSourceNotice
  *
- * Whatever it is, the sink's stream no longer streams. Nothing is tried
- * again here: the next player that starts asks anew.
+ * Whatever it is, the sink's stream no longer streams. Only a sink that
+ * was refused because another device holds the stream is tried again, by
+ * service_unblock(); for the rest the next player that starts asks anew.
  */
 static void op_notify(APTR context, ULONG device, UBYTE notice)
 {
     struct AudioService *service = context;
 
-    (void)notice;
     if (device == service->sink)
     {
+        service->blocked = (BOOL)(notice == AUDIO_SOURCE_NOTICE_BUSY);
         player_stop(&service->player);
         service_playback(service);
     }
@@ -176,6 +178,7 @@ static void op_started(APTR context, ULONG device, const struct AudioSourceStrea
     {
         initiated = (BOOL)(initiated || (info.device == device && info.initiator));
     }
+    service->blocked = FALSE;
     if (device != service->sink)
     {
         service->sink = device;
@@ -299,9 +302,26 @@ static const struct RemoteOps remoteOps = {op_open, op_close, op_send, op_remote
  */
 static void service_play(struct AudioService *service)
 {
+    service->blocked = FALSE;
     if (service->sink != AUDIO_SERVICE_NONE)
     {
         audio_source_play(service->source, service->sink, service->rate, BITPOOL_DEFAULT);
+    }
+}
+
+/**
+ * service_unblock() - Something happened that may have ended another device's stream: try the sink again.
+ * @service: the service
+ *
+ * A sink the user changes to while a player plays is refused until the
+ * sink before it has closed its stream, or has not answered in time. It
+ * is refused again for as long as that takes.
+ */
+static void service_unblock(struct AudioService *service)
+{
+    if (service->blocked && service->playing)
+    {
+        service_play(service);
     }
 }
 
@@ -404,6 +424,7 @@ static void service_find_sink(struct AudioService *service)
 static void service_no_sink(struct AudioService *service)
 {
     service->sink = AUDIO_SERVICE_NONE;
+    service->blocked = FALSE;
     service->remoteUp = FALSE;
     service->absolute = FALSE;
     service->levelKnown = FALSE;
@@ -415,7 +436,8 @@ static void service_no_sink(struct AudioService *service)
  * @service: the service
  * @device: the sink
  *
- * The sink before it is let go; a player that plays is heard on the new one.
+ * The sink before it is let go; a player that plays is heard on the new
+ * one as soon as the old one's stream has ended.
  */
 static void service_use(struct AudioService *service, ULONG device)
 {
@@ -594,6 +616,7 @@ void audio_service_device_changed(struct AudioService *service, ULONG device)
             service_no_sink(service);
         }
     }
+    service_unblock(service);
 }
 
 /**
@@ -652,6 +675,7 @@ void audio_service_channel_closed(struct AudioService *service, ULONG channel)
 {
     audio_source_channel_closed(service->source, channel);
     remote_channel_closed(service->remote, channel);
+    service_unblock(service);
 }
 
 /**
@@ -665,6 +689,7 @@ void audio_service_channel_data(struct AudioService *service, ULONG channel, con
 {
     audio_source_channel_data(service->source, channel, data, length);
     remote_channel_data(service->remote, channel, data, length);
+    service_unblock(service);
 }
 
 /**
@@ -796,6 +821,7 @@ void audio_service_time(struct AudioService *service, ULONG now)
 {
     audio_source_time(service->source, now);
     remote_time(service->remote, now);
+    service_unblock(service);
 }
 
 /**

@@ -188,6 +188,56 @@ def test_choosing_another_sink_keeps_the_choice_and_closes_the_first_ones_stream
     assert av.command(5, av.CLOSE, av.seid(1)) in steps[-1].sent(SIGNALING)
 
 
+CHANGE = [*streaming(), *known(PHONES), f"set_sink=0:{ADDRESSES[PHONES]}"]      # while a player plays
+
+
+@pytest.mark.covers("audio_service_set_sink", "audio_service_channel_data")
+def test_when_another_sink_is_chosen_while_a_player_plays_the_sound_moves_there_once_the_first_ones_stream_ended(service):
+    steps = service(*CHANGE, av.data(SIGNALING, av.accept(5, av.CLOSE)), *set_up(NEXT, PHONES), sound())
+    assert opens(PHONES, NEXT) not in steps[len(CHANGE) - 1].calls
+    assert steps[len(CHANGE)].calls == [f"close {MEDIA}", f"close {SIGNALING}", opens(PHONES, NEXT)]
+    assert steps[-1].sink == PHONES and steps[-1].streaming and len(steps[-1].sent(NEXT + 1)) == 1
+
+
+@pytest.mark.covers("audio_service_set_sink", "audio_service_channel_closed", "audio_service_device_changed")
+@pytest.mark.parametrize("ending", [[f"closed={SIGNALING}"], disconnected(SPEAKER)], ids=["channel", "connection"])
+def test_the_sound_moves_to_the_chosen_sink_also_when_the_first_one_goes_away_instead_of_closing_its_stream(service, ending):
+    steps = service(*CHANGE, *ending)
+    assert steps[-1].calls[-1] == opens(PHONES, NEXT)
+
+
+@pytest.mark.covers("audio_service_set_sink", "audio_service_time")
+def test_the_sound_moves_to_the_chosen_sink_also_when_the_first_one_does_not_answer(service):
+    steps = service(*CHANGE, f"tick={av.ANSWER_MS}", f"tick={av.ANSWER_MS}")
+    assert steps[-2].sent(SIGNALING) == [av.command(6, av.ABORT, av.seid(1))]
+    assert opens(PHONES, NEXT) not in steps[-2].calls and steps[-1].calls[-1] == opens(PHONES, NEXT)
+
+
+@pytest.mark.covers("audio_service_set_sink")
+def test_a_sink_that_is_still_being_set_up_when_another_is_chosen_does_not_become_the_sink_again(service):
+    steps = service(*streaming()[:-1], *known(PHONES), f"set_sink=0:{ADDRESSES[PHONES]}",
+                    av.data(SIGNALING, av.accept(4, av.START_STREAM)), av.data(SIGNALING, av.accept(5, av.CLOSE)))
+    started, closed = steps[-2:]
+    assert started.sink == PHONES and not started.streaming
+    assert started.calls == [av.sent(SIGNALING, av.command(5, av.CLOSE, av.seid(1)))]
+    assert closed.sink == PHONES and closed.calls[-1] == opens(PHONES, CONTROL)
+
+
+@pytest.mark.covers("audio_service_set_sink", "audio_service_pause")
+def test_a_player_that_stops_before_the_first_sinks_stream_ended_leaves_the_chosen_sink_alone(service):
+    steps = service(*CHANGE, "pause", av.data(SIGNALING, av.accept(5, av.CLOSE)), play())
+    assert steps[-2].calls == [f"close {MEDIA}", f"close {SIGNALING}"]
+    assert steps[-1].calls == [opens(PHONES, NEXT)]
+
+
+@pytest.mark.covers("audio_service_set_sink")
+def test_changing_back_before_the_first_sinks_stream_ended_plays_to_the_first_one_again(service):
+    steps = service(*CHANGE, f"set_sink=0:{ADDRESSES[SPEAKER]}", av.data(SIGNALING, av.accept(5, av.CLOSE)))
+    assert steps[-1].sink == SPEAKER
+    assert steps[-1].sent(SIGNALING) == [av.command(6, av.DISCOVER)]
+    assert not any(call.startswith(f"open {PHONES} ") for step in steps for call in step.calls)
+
+
 @pytest.mark.covers("audio_service_set_sink", "AudioServiceOps.choose")
 def test_choosing_a_device_that_is_no_paired_sink_keeps_the_choice_and_changes_nothing_else(service):
     steps = service(device(PHONES, paired=False), *streaming(), f"set_sink=0:{ADDRESSES[PHONES]}")
