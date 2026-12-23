@@ -29,3 +29,9 @@ set(HARALD_AUDIO_SOURCES
 set(HARALD_PLAYER_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/player.c
 )
+
+# The service's decisions: the sink, the player's start and stop, the volume (audio/service.h).
+# It needs the lists above and the remote control's (audio/remote_sources.cmake).
+set(HARALD_SERVICE_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/service.c
+)
