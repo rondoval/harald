@@ -22,7 +22,7 @@ fail without it.
 | Tier | What | Where |
 |---|---|---|
 | logic | The core's own sources with a scripted controller behind them, and the HID host's with a scripted platform around them. Every test runs twice: the m68k build under vamos (the gate) and a native build with the host's sanitizers. LogicBoard has the m68k build alone | `logic/` |
-| gates | A kernel-doc comment on every function, the complexity limit, and a test for every item of the core's and the HID host's interfaces | `gates/` |
+| gates | A kernel-doc comment on every function, the complexity limit, a test for every item of the core's and the HID host's interfaces, and no peripheral's address in the source | `gates/` |
 
 A hardware tier is not written yet. Its first rig is: `rig/HciTest.c` (built as
 `build/tests/rig/HciTest`, never installed) opens a transport unit as a stack would, sends Reset
@@ -116,3 +116,7 @@ Rules for a test:
 
 `gates/test_gates.py` names the folders that are ours to gate. A function over the complexity
 limit of 10 needs an entry in `complexity-allow.txt`, at most 15, with its reason.
+
+A hexadecimal number from `0x80000000` on in a source may be a peripheral's address, which has to
+come from the device tree. One that is none goes into `address-literals.txt` at the top of the
+repository, with its reason; emu68-common's `scripts/address-literal-check.py` does the check.

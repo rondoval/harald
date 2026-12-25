@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
 """The code gates on Harald's own C (emu68test/gates.py), on every host run: a kernel-doc comment on
-every function, the complexity limit, and a test for every item of the interfaces of the core, the HID host
-and the audio service. The submodules (external/) are not ours to gate."""
+every function, the complexity limit, no peripheral's address in the source, and a test for every item of the
+interfaces of the core, the HID host, the audio service and btuart.device. The submodules (external/) are not ours to gate."""
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -21,6 +23,7 @@ COMPLEXITY_ALLOWED = 15            # the highest ceiling an entry gives
 SOURCES = sorted(path for folder in FOLDERS for path in (ROOT / folder).rglob("*.[ch]"))
 GATES = Gates(ROOT, SOURCES, TESTS / "complexity-allow.txt", INHERITED, COMPLEXITY_LIMIT, COMPLEXITY_ALLOWED)
 TRACEABILITY = TESTS / "TRACEABILITY.md"
+ADDRESS_CHECK = ROOT / "external" / "emu68-common" / "scripts" / "address-literal-check.py"
 
 
 def items() -> list[trace.Item]:
@@ -112,6 +115,12 @@ def test_every_function_has_its_kernel_doc():
 
 def test_every_function_stays_within_its_complexity_limit_and_the_allow_list_only_goes_down():
     assert GATES.complexity_findings() == []
+
+
+def test_no_source_holds_a_peripheral_s_address():
+    """An address comes from the device tree; address-literals.txt lists the numbers that are none."""
+    done = subprocess.run([sys.executable, "-I", str(ADDRESS_CHECK), str(ROOT)], capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_every_item_has_a_test_and_traceability_md_says_which():

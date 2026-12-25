@@ -1,0 +1,6 @@
+# Numbers from 0x80000000 on that are no peripheral's address: <file> <value> <reason>.
+# Read by emu68-common's scripts/address-literal-check.py, which the gates run (tests/gates/).
+
+core/btsnoop.c 0xDCDDB30F2F8000   the btsnoop epoch, in microseconds
+core/sdp_server.c 0x811C9DC5      the start value of the FNV-1a hash
+external/ *                       other repositories, with checks of their own

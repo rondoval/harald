@@ -51,7 +51,9 @@ tests/run.sh host       # the logic tier and the gates (tests/README.md)
   debug port; a release is built with `off`). The stack's own diagnostics are `harald trace`
   and the Prefs program's log, in every build.
 - **After editing C:** build (it uses `-Werror`), then run `tests/run.sh host`. The gates fail
-  a function without a kernel-doc comment or above the complexity limit.
+  a function without a kernel-doc comment or above the complexity limit, and a number that may
+  be a peripheral's address: addresses come from the device tree (`address-literals.txt` lists the
+  numbers that are none).
 - **One build directory.** No `build-<variant>`; the native test programs go to `tests/.host`.
   Never run a host `cmake` on `build/`. Changing `CPU` needs a fresh `build/`.
 - **`scripts/docker-build.sh`** owns the image tag and the configure line; `build.sh` and CI

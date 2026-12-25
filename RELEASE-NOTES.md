@@ -13,8 +13,11 @@
   paired one. Before, there was no sound.
 * **Changing to other headphones or another speaker while something plays** ("Play sound here" in
   the Prefs program) moves the sound there. Before, it stopped until a program started to play again.
-* **`dtoverlay=disable-bt` in the Pi's `config.txt` now keeps Harald off the built-in chip too.**
-  Before, `btuart.device` started and tried to use the chip anyway.
+* **`dtoverlay=disable-bt` or `dtparam=krnbt=off` in the Pi's `config.txt` now keeps Harald off the
+  built-in chip too.** Before, `btuart.device` started and tried to use the chip anyway.
+* **If the built-in chip is no longer found after this update,** the Raspberry Pi firmware files on
+  your SD card may be old ones that leave Bluetooth off. Add `dtparam=krnbt=on` to `config.txt`, or
+  update those files.
 
 # Release notes - Harald 0.1
 
