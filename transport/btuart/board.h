@@ -12,6 +12,7 @@
 #include <exec/types.h>
 
 #include <devices/hcitransport.h>
+#include <timing.h>
 
 #include "transport/btuart/h4.h"
 #include "transport/btuart/uart.h"
@@ -45,6 +46,7 @@ struct Board
     ULONG                 uartClock;                  /* the clock its speed is divided from, in Hz */
     LONG                  interrupt;                  /* its interrupt, as gic400.library numbers it */
     ULONG                 maxBaud;                    /* the fastest line speed the board takes */
+    struct clock          clock;                      /* what the waits of the pins' setup are timed with */
     APTR                  gpioRegisters;              /* the pin controller, for the UART's pins */
     const struct BoardPinController *pinController;   /* its kind */
     struct BoardPin       pins[BOARD_PINS_MAX];       /* the UART's signals */

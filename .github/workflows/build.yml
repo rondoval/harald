@@ -75,12 +75,13 @@ jobs:
             -DM68K_FPU=soft
 
       # vamos runs the m68k half of the logic tier; ffmpeg is the second SBC decoder one
-      # test checks the encoder against (it is skipped without it).
-      - name: Tools (amitools for vamos, ffmpeg)
+      # test checks the encoder against (it is skipped without it). dtc compiles the boards'
+      # device trees; the tests that need them fail without it.
+      - name: Tools (amitools for vamos, ffmpeg, dtc)
         run: |
           pip install "amitools[vamos]==0.10.1"
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg device-tree-compiler
 
       - name: Host suite
         env:

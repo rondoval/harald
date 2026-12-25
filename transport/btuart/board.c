@@ -50,14 +50,34 @@
 /* A kind of pin controller whose pin groups the device reads: "brcm,pins", "brcm,function", "brcm,pull". */
 struct BoardPinController
 {
-    const char *compatible;                                       /* the device-tree "compatible" string it has */
-    void (*setPull)(tGpioRegs *gpio, UBYTE pin, tGpioPull pull);  /* how it sets a pin's pull resistor */
+    const char *compatible;                                                 /* the device-tree "compatible" string it has */
+    void (*setPull)(const struct Board *board, const struct BoardPin *pin); /* how it sets a pin's pull resistor */
 };
+
+/**
+ * board_pull_bcm2711() - Set a pin's pull resistor on a BCM2711.
+ * @board: the board
+ * @pin: the pin and its pull resistor
+ */
+static void board_pull_bcm2711(const struct Board *board, const struct BoardPin *pin)
+{
+    gpioSetPull(board->gpioRegisters, pin->number, (tGpioPull)pin->pull);
+}
+
+/**
+ * board_pull_bcm2835() - Set a pin's pull resistor on a BCM2835 or one of its kin; it waits a few microseconds.
+ * @board: the board
+ * @pin: the pin and its pull resistor
+ */
+static void board_pull_bcm2835(const struct Board *board, const struct BoardPin *pin)
+{
+    gpioSetPullBcm2835(&board->clock, board->gpioRegisters, pin->number, (tGpioPull)pin->pull);
+}
 
 /* The kinds the device knows. They differ in the pull resistors' registers only. */
 static const struct BoardPinController pinControllers[] = {
-    {"brcm,bcm2711-gpio", gpioSetPull},        /* Raspberry Pi 4, CM4 */
-    {"brcm,bcm2835-gpio", gpioSetPullBcm2835}, /* Raspberry Pi 3 and older */
+    {"brcm,bcm2711-gpio", board_pull_bcm2711}, /* Raspberry Pi 4, CM4 */
+    {"brcm,bcm2835-gpio", board_pull_bcm2835}, /* Raspberry Pi 3 and older */
 };
 
 /* A pin's pull resistor, as "brcm,pull" counts. */
@@ -355,6 +375,12 @@ BOOL board_find(struct ExecBase *SysBase, struct Board *board)
         Kprintf("[btuart] the device tree names no Bluetooth controller\n");
         return FALSE;
     }
+    if (!DT_GetClock(DeviceTreeBase, &board->clock))
+    {
+        Kprintf("[btuart] the device tree names no clock\n");
+        DT_CloseKey(bluetooth);
+        return FALSE;
+    }
 
     APTR MailboxBase = OpenResource((CONST_STRPTR) "mailbox.resource");
     BOOL found = board_uart(DeviceTreeBase, DT_GetParent(bluetooth), board);
@@ -399,7 +425,7 @@ void board_pins(const struct Board *board)
         const struct BoardPin *pin = &board->pins[index];
 
         gpioSetAlternate(gpio, pin->number, (tGpioAlternativeFunction)pin->function);
-        board->pinController->setPull(gpio, pin->number, (tGpioPull)pin->pull);
+        board->pinController->setPull(board, pin);
     }
 }
 

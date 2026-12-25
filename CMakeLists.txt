@@ -23,7 +23,7 @@ add_compile_definitions(
 # Dependencies: emu68-common (the module layout contract, the SFD generator, the test
 # harness: Emu68Common::kv, Emu68Common::logic, emu68test). scripts/docker-build.sh mounts
 # the prefix that holds it.
-find_package(Emu68Common 2.9 CONFIG REQUIRED) # 2.9: DT_IsCompatible(); 2.5: byteorder.h right on either byte order
+find_package(Emu68Common 3.0 CONFIG REQUIRED)
 
 # Every build of the code is gnu23 (enum types with a fixed underlying type).
 set(CMAKE_C_STANDARD 23)
