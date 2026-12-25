@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/*
+ * other-wiring.dts - no board: the CM4 with a controller that is on while its power line, 5, is low, that has an
+ * address, and whose fastest speed nobody says.
+ */
+/include/ "cm4-guest.dts"
+
+/ {
+	soc {
+		serial@7e201000 {
+			bluetooth {
+				shutdown-gpios = <0x0b 5 1>;    /* the firmware's GPIO expander, line, active low */
+				local-bd-address = [56 34 12 00 00 02];
+				/delete-property/ max-speed;
+			};
+		};
+	};
+};

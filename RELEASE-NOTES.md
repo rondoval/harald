@@ -13,6 +13,8 @@
   paired one. Before, there was no sound.
 * **Changing to other headphones or another speaker while something plays** ("Play sound here" in
   the Prefs program) moves the sound there. Before, it stopped until a program started to play again.
+* **`dtoverlay=disable-bt` in the Pi's `config.txt` now keeps Harald off the built-in chip too.**
+  Before, `btuart.device` started and tried to use the chip anyway.
 
 # Release notes - Harald 0.1
 

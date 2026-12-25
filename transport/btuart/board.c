@@ -21,6 +21,12 @@
  * resistors ("brcm,pins", "brcm,function", "brcm,pull"). On the Raspberry
  * Pi 4 and the Compute Module 4 the power line is one of the firmware's
  * GPIO expander, reached through mailbox.resource.
+ *
+ * The tree also says what a driver may take. A node whose "status" is there
+ * and not "okay" is switched off, or Emu68 keeps it ("reserved"); the pins
+ * Emu68 keeps are in "gpio-reserved-ranges" of their controller. The device
+ * does not start when it would need any of these. An Emu68 that marks
+ * nothing leaves all of them free.
  */
 
 #include <exec/execbase.h>
@@ -102,10 +108,16 @@ static const struct H4Extra broadcomExtras[] = {{0x07, 63}, {0x00, 0}, {0x31, 0}
  * @uart: the UART's node
  * @board: where its kind, registers and interrupt go
  *
- * Return: FALSE for a kind of UART the device does not drive, or one the 68k side cannot reach.
+ * Return: FALSE for a UART a driver may not take, a kind the device does not drive, or one the 68k side
+ * cannot reach.
  */
 static BOOL board_uart(APTR DeviceTreeBase, APTR uart, struct Board *board)
 {
+    if (!DT_IsAvailable(DeviceTreeBase, uart))
+    {
+        Kprintf("[btuart] the controller's UART (%s) is switched off or taken\n", DT_GetKeyName(uart));
+        return FALSE;
+    }
     board->uartOps = NULL;
     for (ULONG index = 0; index < sizeof(uarts) / sizeof(uarts[0]); index++)
     {
@@ -299,9 +311,12 @@ static ULONG board_cell_for(const __be32 *cells, ULONG count, ULONG index, ULONG
  *
  * "brcm,pins" lists the pins; "brcm,function" and "brcm,pull" hold either
  * one value for all of them or one for each. A group without pins (the
- * Raspberry Pi's tree has a placeholder that holds a text) adds nothing.
+ * Raspberry Pi's tree has a placeholder that holds a text) adds nothing,
+ * nor does one of a pin controller the device does not know.
+ *
+ * Return: FALSE when a driver may not take the pin controller or one of the pins.
  */
-static void board_pin_group(APTR DeviceTreeBase, APTR group, struct Board *board)
+static BOOL board_pin_group(APTR DeviceTreeBase, APTR group, struct Board *board)
 {
     ULONG pinCount;
     ULONG functionCount;
@@ -312,7 +327,15 @@ static void board_pin_group(APTR DeviceTreeBase, APTR group, struct Board *board
 
     if (pinCount == 0 || !board_pin_controller(DeviceTreeBase, group, board))
     {
-        return;
+        return TRUE;
+    }
+
+    APTR controller = DT_GetParent(group);
+
+    if (!DT_IsAvailable(DeviceTreeBase, controller))
+    {
+        Kprintf("[btuart] the UART's pin controller (%s) is switched off or taken\n", DT_GetKeyName(controller));
+        return FALSE;
     }
     for (ULONG index = 0; index < pinCount && board->pinCount < BOARD_PINS_MAX; index++)
     {
@@ -320,11 +343,19 @@ static void board_pin_group(APTR DeviceTreeBase, APTR group, struct Board *board
         ULONG function = board_cell_for(functions, functionCount, index, BOARD_FUNCTION_MAX + 1u);
         ULONG pull = board_cell_for(pulls, pullCount, index, BOARD_TREE_PULL_OFF);
 
-        if (number <= BOARD_PIN_MAX && function <= BOARD_FUNCTION_MAX)
+        if (number > BOARD_PIN_MAX || function > BOARD_FUNCTION_MAX)
         {
-            board->pins[board->pinCount++] = (struct BoardPin){(UBYTE)number, (UBYTE)function, board_tree_pull(pull)};
+            continue;
         }
+        if (!DT_IsPinFree(DeviceTreeBase, controller, number))
+        {
+            Kprintf("[btuart] GPIO %ld, one of the UART's pins, is taken\n", number);
+            return FALSE;
+        }
+        board->pins[board->pinCount++] = (struct BoardPin){(UBYTE)number, (UBYTE)function, board_tree_pull(pull)};
     }
+
+    return TRUE;
 }
 
 /**
@@ -335,26 +366,60 @@ static void board_pin_group(APTR DeviceTreeBase, APTR group, struct Board *board
  *
  * "pinctrl-0" of the UART names its pin groups by their phandles. A tree
  * that names none leaves the pins as the Pi's firmware set them up.
+ *
+ * Return: FALSE when a driver may not take one of the pins or their controller.
  */
-static void board_uart_pins(APTR DeviceTreeBase, APTR uart, struct Board *board)
+static BOOL board_uart_pins(APTR DeviceTreeBase, APTR uart, struct Board *board)
 {
     ULONG count;
     const __be32 *groups = board_cells(DeviceTreeBase, uart, "pinctrl-0", &count);
     APTR root = DT_OpenKey((CONST_STRPTR) "/");
+    BOOL usable = TRUE;
 
     board->pinCount = 0;
     board->gpioRegisters = NULL;
     board->pinController = NULL;
-    for (ULONG index = 0; index < count; index++)
+    for (ULONG index = 0; usable && index < count; index++)
     {
         APTR group = DT_FindByPHandle(DeviceTreeBase, root, be32(groups[index]));
 
         if (group != NULL)
         {
-            board_pin_group(DeviceTreeBase, group, board);
+            usable = board_pin_group(DeviceTreeBase, group, board);
         }
     }
     DT_CloseKey(root);
+
+    return usable;
+}
+
+/**
+ * board_controller() - Find the Bluetooth controller's node.
+ * @DeviceTreeBase: devicetree.resource, NULL without it
+ *
+ * Its own status counts beside the UART's: "dtoverlay=disable-bt" switches
+ * the controller off and leaves the UART on, for other uses.
+ *
+ * Return: the node; NULL when the board has none, or it is switched off.
+ */
+static APTR board_controller(APTR DeviceTreeBase)
+{
+    CONST_STRPTR path = DeviceTreeBase != NULL ? DT_GetAlias(DeviceTreeBase, (CONST_STRPTR)BOARD_ALIAS) : NULL;
+    APTR bluetooth = path != NULL ? DT_OpenKey(path) : NULL;
+
+    if (bluetooth == NULL)
+    {
+        Kprintf("[btuart] the device tree names no Bluetooth controller\n");
+        return NULL;
+    }
+    if (!DT_IsAvailable(DeviceTreeBase, bluetooth))
+    {
+        Kprintf("[btuart] the Bluetooth controller (%s) is switched off or taken\n", path);
+        DT_CloseKey(bluetooth);
+        return NULL;
+    }
+
+    return bluetooth;
 }
 
 /**
@@ -362,17 +427,18 @@ static void board_uart_pins(APTR DeviceTreeBase, APTR uart, struct Board *board)
  * @SysBase: exec.library
  * @board: where it goes
  *
- * Return: FALSE when the board has none, or has it on something the device does not drive.
+ * Only the tree is read: no register is touched before board_pins().
+ *
+ * Return: FALSE when the board has none, has it on something the device does not drive, or when a driver may
+ * not take the controller, its UART or one of the pins.
  */
 BOOL board_find(struct ExecBase *SysBase, struct Board *board)
 {
     APTR DeviceTreeBase = OpenResource((CONST_STRPTR) "devicetree.resource");
-    CONST_STRPTR path = DeviceTreeBase != NULL ? DT_GetAlias(DeviceTreeBase, (CONST_STRPTR)BOARD_ALIAS) : NULL;
-    APTR bluetooth = path != NULL ? DT_OpenKey(path) : NULL;
+    APTR bluetooth = board_controller(DeviceTreeBase);
 
     if (bluetooth == NULL)
     {
-        Kprintf("[btuart] the device tree names no Bluetooth controller\n");
         return FALSE;
     }
     if (!DT_GetClock(DeviceTreeBase, &board->clock))
@@ -383,7 +449,8 @@ BOOL board_find(struct ExecBase *SysBase, struct Board *board)
     }
 
     APTR MailboxBase = OpenResource((CONST_STRPTR) "mailbox.resource");
-    BOOL found = board_uart(DeviceTreeBase, DT_GetParent(bluetooth), board);
+    BOOL uartFound = board_uart(DeviceTreeBase, DT_GetParent(bluetooth), board);
+    BOOL pinsFree = board_uart_pins(DeviceTreeBase, DT_GetParent(bluetooth), board);
 
     board->mailboxBase = MailboxBase;
     board->uartClock = MailboxBase != NULL ? MB_GetClockRate(BOARD_CLOCK_UART) : 0;
@@ -392,20 +459,20 @@ BOOL board_find(struct ExecBase *SysBase, struct Board *board)
         board->uartClock = BOARD_CLOCK_DEFAULT;
     }
     board->maxBaud = DT_GetPropertyValueULONG(DeviceTreeBase, bluetooth, "max-speed", BOARD_BAUD_DEFAULT);
-    board_uart_pins(DeviceTreeBase, DT_GetParent(bluetooth), board);
     board_power_line(DeviceTreeBase, bluetooth, board);
     board_address(DeviceTreeBase, bluetooth, board);
     board_chip(DeviceTreeBase, bluetooth, board);
     DT_CloseKey(bluetooth);
-    if (found)
+    if (!uartFound || !pinsFree)
     {
-        Kprintf("[btuart] %s on %s at %lx, interrupt %ld, clock %ld Hz, up to %ld baud, power %ld\n", board->chip,
-                board->uartOps->compatible, (ULONG)board->uartRegisters, board->interrupt, board->uartClock,
-                board->maxBaud, (ULONG)board->power);
-        Kprintf("[btuart] the device tree names %ld of the UART's pins\n", board->pinCount);
+        return FALSE;
     }
+    Kprintf("[btuart] %s on %s at %lx, interrupt %ld, clock %ld Hz, up to %ld baud, power %ld\n", board->chip,
+            board->uartOps->compatible, (ULONG)board->uartRegisters, board->interrupt, board->uartClock,
+            board->maxBaud, (ULONG)board->power);
+    Kprintf("[btuart] the device tree names %ld of the UART's pins\n", board->pinCount);
 
-    return found;
+    return TRUE;
 }
 
 /**

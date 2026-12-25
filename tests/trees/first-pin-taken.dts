@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/*
+ * first-pin-taken.dts - no board: the CM4 with the first of the Bluetooth UART's pins, 30, taken.
+ */
+/include/ "cm4-guest.dts"
+
+/ {
+	soc {
+		gpio@7e200000 {
+			gpio-reserved-ranges = <0 31>;
+		};
+	};
+};

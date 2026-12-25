@@ -14,11 +14,14 @@ HARALD_TEST_JOBS=0 tests/run.sh host --pdb   # one test after the other
 The tests run side by side on half the processors, so none may depend on another or write outside
 its own drawer. `HARALD_TEST_JOBS` sets another number.
 
+The tests of what the device tree says need `dtc` (Debian and Ubuntu: `device-tree-compiler`), and
+fail without it.
+
 ## Tiers
 
 | Tier | What | Where |
 |---|---|---|
-| logic | The core's own sources with a scripted controller behind them, and the HID host's with a scripted platform around them. Every test runs twice: the m68k build under vamos (the gate) and a native build with the host's sanitizers | `logic/` |
+| logic | The core's own sources with a scripted controller behind them, and the HID host's with a scripted platform around them. Every test runs twice: the m68k build under vamos (the gate) and a native build with the host's sanitizers. LogicBoard has the m68k build alone | `logic/` |
 | gates | A kernel-doc comment on every function, the complexity limit, and a test for every item of the core's and the HID host's interfaces | `gates/` |
 
 A hardware tier is not written yet. Its first rig is: `rig/HciTest.c` (built as
@@ -79,6 +82,13 @@ player's start and stop, the volume) with the real source, remote control and pl
 that knows the devices the script says. Every call the service makes to change something is printed
 after its step. The `service` fixture runs it; `logic/servicesupport.py` has the devices and the
 scripts that take a sink to a stream and to its volume.
+
+`logic/board.c` is LogicBoard: what `btuart.device` takes from the device tree
+(`transport/btuart/board.c`), and what it writes to the pin controller and asks of
+`mailbox.resource`. It runs under vamos only, as `board.c` talks to exec and the two resources. The
+harness serves the tree. The CM4's, a Pi 3's and a Pi 5's, each in today's form and as an Emu68
+that follows the device tree contract gives it, are emu68-common's; `trees/` holds our own, each
+the CM4's with one thing changed. `test_board.py` has the `board` fixture and the expected values.
 
 - `logic/conftest.py` has the `core` fixture: `core(*steps)` returns the state after each step.
   `{dir}` in a step stands for the test's own drawer (`core.dir`), for the files a step names.

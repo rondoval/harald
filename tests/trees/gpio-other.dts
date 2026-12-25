@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/*
+ * gpio-other.dts - no board: the CM4 with a pin controller of another chip, whose registers the device does not know.
+ */
+/include/ "cm4-guest.dts"
+
+/ {
+	soc {
+		gpio@7e200000 {
+			compatible = "brcm,bcm7211-gpio";
+		};
+	};
+};

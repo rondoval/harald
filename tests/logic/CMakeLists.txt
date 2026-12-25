@@ -77,3 +77,12 @@ emu68_logic_program(LogicTransport
     SOURCES transport.c ${HARALD_BTUART_PORTABLE_SOURCES}
     INCLUDES ${PROJECT_SOURCE_DIR}
     OPTIONS ${HARALD_WARNINGS})
+
+# What btuart.device takes from the device tree (transport/btuart/board.c). It calls exec and two
+# resources through bases of its own, so there is no native build of it.
+emu68_logic_program(LogicBoard
+    SOURCES board.c ${PROJECT_SOURCE_DIR}/transport/btuart/board.c ${PROJECT_SOURCE_DIR}/transport/btuart/pl011.c
+    INCLUDES ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/include
+    OPTIONS ${HARALD_WARNINGS})
+set_source_files_properties(${PROJECT_SOURCE_DIR}/transport/btuart/board.c PROPERTIES
+    COMPILE_DEFINITIONS __NOLIBBASE__)

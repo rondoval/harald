@@ -75,7 +75,9 @@ tests/run.sh host       # the logic tier and the gates (tests/README.md)
   `dist/Install-Harald`, and the lists of what it copies and what to delete in both readmes.
 - **A board for `btuart.device`:** what differs between boards is read from the device tree in
   `board.c` (UART, pins, power line, speed); a new kind of UART is a second `struct UartOps`
-  beside `pl011.c`.
+  beside `pl011.c`. A node is taken only if `DT_IsAvailable()` says so and a pin only if
+  `DT_IsPinFree()` does; else the device does not start. The board's tree goes into
+  `tests/logic/test_board.py`.
 - **Something on the Amiga to look at hardware with:** the rig programs in `tests/rig/` are
   built, never installed. `HciTest` drives a transport unit with the stack stopped, `DtDump`
   prints the device tree, `PinPeek` the GPIO pins' functions and pulls, `AhiTone` plays a tone
@@ -118,7 +120,7 @@ tests/run.sh host       # the logic tier and the gates (tests/README.md)
 | `library/` | `harald.library`: the stack process, sessions, handles, pairing, channels, service queries and watches, requests to LE devices' attribute servers (`gatt.c`), the bond file, the trace. `harald_private.h` is its map. A device and a bond are named by address and kind (`enum CoreAddressKind`) |
 | `hid/` | The HID service, BR/EDR and LE (HID over GATT, `gatt.c`): `host.h` is the portable host's boundary (protocol, record, cache, input translation, the Amiga key table), `main.c` the Amiga program around it |
 | `audio/` | The audio service. Portable parts, each with its boundary header: `sbc.h` (the SBC encoder, integer only), `source.h` (the A2DP source: AVDTP in both roles, media packet headers, its service record), `remote.h` (AVCTP and AVRCP: the sink's volume and buttons), `player.h` (sound to frames to packets, the queue), `service.h` (which sink, when it is connected to, the volume; it owns the other parts). `main.c` is the Amiga program `HaraldAudio` around it; `link.h` is what passes between it and the AHI driver in `driver/` (`harald.audio`, `modefile.py` writes its mode file). `sources.cmake` and `remote_sources.cmake` are the source lists |
-| `transport/btuart/` | `btuart.device`, the transport for the controller on a board's UART (Pi 4 / CM4; `DEVS:Harald/Transports`). `btuart.h` is its map. Portable and host-tested: `h4.c` (the line's framing), `ring.c` (rings of whole packets); `sources.cmake` lists them. Hardware: `board.c` (what the device tree says), `pl011.c` behind `uart.h` (the UART back end), `unit.c` (opening, power and line changes), `stream.c` (the interrupt and what it shares with requests), `request.c` (the commands), `device.c`. No task: the interrupt does the work |
+| `transport/btuart/` | `btuart.device`, the transport for the controller on a board's UART (Pi 4 / CM4; `DEVS:Harald/Transports`). `btuart.h` is its map. Portable and host-tested: `h4.c` (the line's framing), `ring.c` (rings of whole packets); `sources.cmake` lists them. `board.c` (what the device tree says) is tested over the boards' trees. Hardware: `pl011.c` behind `uart.h` (the UART back end), `unit.c` (opening, power and line changes), `stream.c` (the interrupt and what it shares with requests), `request.c` (the commands), `device.c`. No task: the interrupt does the work |
 | `tools/` | `harald start`, `harald list`, `harald trace`, `harald pair`, `harald services`, `harald gatt` (an LE device's services and characteristics). `common.c` is what the programs share (the library, errors in words, running the services); `words.c` is portable: a device's address, name and kind in words, a pairing's outcome as a sentence |
 | `agent/` | `HaraldAgent`, the built-in pairing requester: a service, Intuition and GadTools only. `requester.c` is its window, which never blocks |
 | `prefs/` | `Harald`, the Prefs program (MUI 3.8 API, built against the MUI 5 SDK: `HARALD_MUI_SDK`). Every MUI call is in `gui.c`; never use the SDK's `MUI_NewObject()` (`mui.h` says why) |

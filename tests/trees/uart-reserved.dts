@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/*
+ * uart-reserved.dts - no board: the CM4 with a Bluetooth UART that Emu68 keeps for itself.
+ */
+/include/ "cm4-guest.dts"
+
+/ {
+	soc {
+		serial@7e201000 {
+			status = "reserved";
+		};
+	};
+};

@@ -26,7 +26,7 @@ TRACEABILITY = TESTS / "TRACEABILITY.md"
 def items() -> list[trace.Item]:
     """What the tests must cover: the platform's calls into the core, the events the core tells the
     platform, the HCI events it takes, the bring-up's commands, and the interfaces of the HID host, of the audio
-    service's source, remote control, player and decisions, and of btuart.device's portable parts."""
+    service's source, remote control, player and decisions, and of btuart.device's parts."""
     header = (ROOT / "core" / "core.h").read_text()
     listed = [trace.Item("core calls", name) for name in re.findall(r"^\w[\w \*]*?\b(core_\w+)\(", header, re.M)]
     listed += [trace.Item("core events", name) for name in re.findall(r"^    (CORE_EVENT_\w+),", header, re.M)]
@@ -96,10 +96,10 @@ def service_items() -> list[trace.Item]:
 
 
 def transport_items() -> list[trace.Item]:
-    """What the tests must cover of btuart.device's portable parts: the calls of its framer and of its packet
-    ring."""
+    """What the tests must cover of btuart.device: the calls of its framer, of its packet ring and of what
+    reads the board."""
     listed = []
-    for name, prefix in (("h4.h", "h4"), ("ring.h", "ring")):
+    for name, prefix in (("h4.h", "h4"), ("ring.h", "ring"), ("board.h", "board")):
         header = (ROOT / "transport" / "btuart" / name).read_text()
         listed += [trace.Item("transport calls", call)
                    for call in re.findall(rf"^\w[\w \*]*?\b({prefix}_\w+)\(", header, re.M)]

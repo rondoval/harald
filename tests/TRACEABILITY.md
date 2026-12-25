@@ -2,7 +2,7 @@
 
 Written by the suite's host tier (`run.sh host` rewrites it): every item the suite must cover, with the tests that cover it.
 
-**Uncovered: 0** of 262 items; known gaps: 0.
+**Uncovered: 0** of 265 items; known gaps: 0.
 
 ## core calls
 
@@ -355,3 +355,6 @@ Written by the suite's host tier (`run.sh host` rewrites it): every item the sui
 | ring_put | `logic/test_transport.py::test_packets_come_out_of_the_ring_whole_and_in_the_order_they_went_in` |
 | ring_next | `logic/test_transport.py::test_packets_come_out_of_the_ring_whole_and_in_the_order_they_went_in` |
 | ring_take | `logic/test_transport.py::test_packets_come_out_of_the_ring_whole_and_in_the_order_they_went_in` |
+| board_find | `logic/test_board.py::test_the_cm4_s_controller_is_found_whether_or_not_emu68_marks_its_own_pins` |
+| board_pins | `logic/test_board.py::test_the_cm4_s_pins_are_set_and_no_register_of_emu68_s_is_touched` |
+| board_power | `logic/test_board.py::test_the_power_line_is_the_expander_s_and_follows_its_polarity` |

@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/*
+ * no-clock.dts - no board: the CM4 without the system timer, on an Emu68 whose tree is to be believed.
+ */
+/include/ "cm4-guest.dts"
+
+/ {
+	soc {
+		/delete-node/ timer@7e003000;
+	};
+};

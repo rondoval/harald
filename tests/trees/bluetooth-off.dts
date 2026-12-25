@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/*
+ * bluetooth-off.dts - no board: the CM4 as "dtoverlay=disable-bt" leaves it, with an Emu68 that marks nothing: the
+ * controller is switched off, its UART stays on, without pins.
+ */
+/include/ "cm4.dts"
+
+/ {
+	soc {
+		serial@7e201000 {
+			bluetooth {
+				status = "disabled";
+			};
+		};
+		gpio@7e200000 {
+			uart0_pins {
+				brcm,pins;
+				brcm,function;
+				brcm,pull;
+			};
+			bt_pins {
+				brcm,pins;
+				brcm,function;
+				brcm,pull;
+			};
+		};
+	};
+};
