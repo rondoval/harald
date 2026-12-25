@@ -2,7 +2,7 @@
 """What btuart.device takes from the device tree (transport/btuart/board.c under vamos): the UART of the board's
 Bluetooth controller, its pins, its power line. On the boards' trees in today's form and in the new one, and what it
 refuses. The rules are those of the device tree contract
-(emu68-driver-stack/docs/devicetree-contract-proposal.md, 5.2 and 5.7); the numbers are the trees'."""
+(emu68-driver-stack/docs/devicetree-contract.md, 5.2 and 5.7); the numbers are the trees'."""
 from __future__ import annotations
 
 from pathlib import Path
