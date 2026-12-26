@@ -27,6 +27,7 @@
 #include <exec/lists.h>
 
 #include <devices/hcitransport.h>
+#include <intline.h>
 
 #include "transport/btuart/board.h"
 #include "transport/btuart/h4.h"
@@ -52,6 +53,7 @@ struct BtuartUnit
     struct MinList            reads;                  /* CMD_READ requests that wait for a packet */
     struct MinList            writes;                 /* CMD_WRITE requests that wait for room in outgoing */
     struct Interrupt          interrupt;              /* the UART's interrupt server */
+    struct int_line           line;                   /* the line it is on, while serving */
     struct HciTransportStats  stats;                  /* the counters of HCIT_CMD_GET_STATS */
     UBYTE                    *storage;                /* both rings' storage, one allocation */
     ULONG                     relists;                /* times the controller was listed again after being given up */
@@ -69,7 +71,7 @@ struct BtuartBase
 {
     struct Device      device;      /* the Exec device */
     struct ExecBase   *sysBase;     /* exec.library */
-    struct Library    *gic400Base;  /* gic400.library: the interrupt controller */
+    struct int_service interrupts;  /* intline.h: interrupt.library, or gic400.library where there is none */
     BPTR               segList;     /* the module's segments */
     struct Board       board;       /* the controller, as the device tree describes it */
     struct BtuartUnit  unit;        /* the one unit */

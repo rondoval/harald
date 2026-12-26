@@ -18,7 +18,6 @@
 #include "transport/btuart/btuart.h"
 
 #define DEVICE_PRIORITY 0      /* the resident structure's priority */
-#define GIC400_VERSION 1       /* the oldest gic400.library that adds interrupt servers */
 
 extern const struct Resident btuartResident;
 
@@ -61,10 +60,7 @@ static void device_free(struct BtuartBase *base)
     struct ExecBase *SysBase = base->sysBase;
     ULONG negativeSize = base->device.dd_Library.lib_NegSize;
 
-    if (base->gic400Base != NULL)
-    {
-        CloseLibrary(base->gic400Base);
-    }
+    int_service_close(SysBase, &base->interrupts);
     FreeMem((UBYTE *)base - negativeSize, negativeSize + base->device.dd_Library.lib_PosSize);
 }
 
@@ -74,12 +70,14 @@ static void device_free(struct BtuartBase *base)
  * @segList: the module's segment list (A0)
  * @SysBase: exec.library (A6)
  *
- * gic400.library is opened only once the device tree has named a
- * controller, so a machine without one never loads it: gic400.library
- * 1.0 does not survive its own initialisation without the device tree.
+ * The library that serves interrupts (intline.h: interrupt.library, or
+ * gic400.library where there is none) is opened only once the device tree
+ * has named a controller, so a machine without one never loads it:
+ * gic400.library 1.0 does not survive its own initialisation without the
+ * device tree.
  *
  * Return: the device base; NULL when the board has no controller the
- * device drives, or without gic400.library.
+ * device drives, or without an interrupt library.
  */
 static struct Device *DevInit(struct Device *device asm("d0"), BPTR segList asm("a0"),
                               struct ExecBase *SysBase asm("a6"))
@@ -93,8 +91,7 @@ static struct Device *DevInit(struct Device *device asm("d0"), BPTR segList asm(
     BOOL started = board_find(SysBase, &base->board);
     if (started)
     {
-        base->gic400Base = OpenLibrary((CONST_STRPTR) "gic400.library", GIC400_VERSION);
-        started = base->gic400Base != NULL && hcit_registry_add(SysBase, deviceName, BTUART_UNIT);
+        started = int_service_open(SysBase, &base->interrupts) && hcit_registry_add(SysBase, deviceName, BTUART_UNIT);
     }
     if (!started)
     {

@@ -209,7 +209,7 @@ static void stream_serviced(struct BtuartUnit *unit, ULONG events, ULONG count)
 
 /**
  * btuart_interrupt() - The UART's interrupt server.
- * @SysBase: exec.library, in a6 as gic400.library calls a server
+ * @SysBase: exec.library, in a6 as the interrupt library calls a server
  * @unit: the unit, the server's is_Data
  *
  * Return: 1 when the UART had asked (Z clear ends the chain walk), 0 when

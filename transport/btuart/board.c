@@ -127,8 +127,10 @@ static BOOL board_uart(APTR DeviceTreeBase, APTR uart, struct Board *board)
         }
     }
     board->uartRegisters = DT_GetBaseAddressVirtual(DeviceTreeBase, uart, 0);
-    board->interrupt = DT_GetInterrupt(DeviceTreeBase, uart, 0);
-    if (board->uartOps == NULL || board->uartRegisters == NULL || board->interrupt < 0)
+    /* Which controller the interrupt arrives at is not judged here: the interrupt library says at the unit's
+     * opening whether it serves it */
+    const BOOL interrupt = DT_ResolveInterrupt(DeviceTreeBase, uart, 0, &board->interrupt);
+    if (board->uartOps == NULL || board->uartRegisters == NULL || !interrupt)
     {
         Kprintf("[btuart] the controller's UART (%s) cannot be driven\n", DT_GetKeyName(uart));
         return FALSE;

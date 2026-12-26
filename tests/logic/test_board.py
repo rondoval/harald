@@ -68,10 +68,11 @@ def test_the_cm4_s_controller_is_found_whether_or_not_emu68_marks_its_own_pins(b
 
 
 @pytest.mark.parametrize("tree", ["pi3", "pi3-guest"])
-def test_a_pi_3_is_refused_for_its_interrupt_alone(board, tree):
-    """It has no GIC, and the device has no polled mode. The rest of the tree reads as on the CM4."""
+def test_a_pi_3_s_controller_is_found_with_an_interrupt_that_is_no_gic_s(board, tree):
+    """Its interrupt arrives at no GIC: whether a library serves it is found out when the unit opens.
+    The rest of the tree reads as on the CM4."""
     step = board(tree)[0]
-    assert (step["found"], step["interrupt"]) == ("no", "-1")
+    assert (step["found"], step["interrupt"]) == ("yes", "-1")
     assert (step["kind"], int(step["registers"], 16), int(step["gpio"], 16)) == ("arm,pl011", 0xF2201000, 0xF2200000)
     assert int(step["clock"], 16) == 0xF2003004
     assert (step["baud"], pins(step)) == ("921600", PI3_PINS)

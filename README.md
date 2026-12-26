@@ -27,8 +27,8 @@ with real devices and what has not: please read it.
     adapter's traffic. After installing Neptune, open Neptune USB once and save, so that the
     class loads at every start.
   - the built-in chip of a Raspberry Pi 4 or CM4 under Emu68 (PiStorm), through Harald's own
-    `btuart.device`. It needs `gic400.library`, `devicetree.resource` and `mailbox.resource`,
-    which Emu68 and its driver stack provide.
+    `btuart.device`. It needs `devicetree.resource`, `mailbox.resource` and an interrupt library
+    (`interrupt.library`, or `gic400.library` where Emu68 has none), which Emu68 provides.
 
   The firmware these controllers need is in the archive, and the Installer copies it to
   `DEVS:Firmware/`.

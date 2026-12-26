@@ -12,6 +12,7 @@
 #include <exec/types.h>
 
 #include <devices/hcitransport.h>
+#include <devtree.h>
 #include <timing.h>
 
 #include "transport/btuart/h4.h"
@@ -44,7 +45,7 @@ struct Board
     const struct UartOps *uartOps;                    /* the kind of UART the controller is on */
     APTR                  uartRegisters;              /* where the 68k side reaches its registers */
     ULONG                 uartClock;                  /* the clock its speed is divided from, in Hz */
-    LONG                  interrupt;                  /* its interrupt, as gic400.library numbers it */
+    struct dt_interrupt   interrupt;                  /* its interrupt, as the device tree names it */
     ULONG                 maxBaud;                    /* the fastest line speed the board takes */
     struct clock          clock;                      /* what the waits of the pins' setup are timed with */
     APTR                  gpioRegisters;              /* the pin controller, for the UART's pins */

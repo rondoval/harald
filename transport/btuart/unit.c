@@ -10,7 +10,6 @@
 #include <exec/errors.h>
 #include <exec/memory.h>
 #include <proto/exec.h>
-#include <proto/gic400.h>
 
 #include <debug.h>
 #include <drv_timer.h>
@@ -147,7 +146,6 @@ BOOL unit_open(struct BtuartUnit *unit)
 {
     struct BtuartBase *base = unit->base;
     struct ExecBase *SysBase = base->sysBase;
-    struct Library *GIC400_Base = base->gic400Base;
 
     unit->storage = AllocMem(BTUART_RECEIVED_SIZE + BTUART_OUTGOING_SIZE, MEMF_PUBLIC);
     if (unit->storage == NULL)
@@ -177,9 +175,15 @@ BOOL unit_open(struct BtuartUnit *unit)
     unit->interrupt.is_Node.ln_Name = (char *)base->device.dd_Library.lib_Node.ln_Name;
     unit->interrupt.is_Data = unit;
     unit->interrupt.is_Code = (APTR)btuart_interrupt;
-    if (AddIntServerEx((ULONG)base->board.interrupt, 0, FALSE, &unit->interrupt) < 0)
+    LONG error = int_line_resolve(&base->interrupts, OpenResource((CONST_STRPTR) "devicetree.resource"),
+                                  &base->board.interrupt, &unit->line);
+    if (error == INTERR_OK)
     {
-        Kprintf("[btuart] interrupt %ld cannot be had\n", base->board.interrupt);
+        error = int_line_add_server(&base->interrupts, &unit->line, &unit->interrupt);
+    }
+    if (error != INTERR_OK)
+    {
+        Kprintf("[btuart] the UART's interrupt cannot be had: error %ld\n", error);
         unit->uart.ops->stop(&unit->uart);
         FreeMem(unit->storage, BTUART_RECEIVED_SIZE + BTUART_OUTGOING_SIZE);
         return FALSE;
@@ -203,7 +207,6 @@ void unit_close(struct BtuartUnit *unit)
 {
     struct BtuartBase *base = unit->base;
     struct ExecBase *SysBase = base->sysBase;
-    struct Library *GIC400_Base = base->gic400Base;
 
     Disable();
     unit->uart.ops->stop(&unit->uart);
@@ -212,7 +215,7 @@ void unit_close(struct BtuartUnit *unit)
     Enable();
     if (unit->serving)
     {
-        RemIntServerEx((ULONG)base->board.interrupt, &unit->interrupt);
+        int_line_rem_server(&base->interrupts, &unit->line, &unit->interrupt);
         unit->serving = FALSE;
     }
     board_power(&base->board, FALSE);
