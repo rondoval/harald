@@ -19,6 +19,7 @@ BOARDS = ("cm4", "cm4-guest", "pi3", "pi3-guest", "pi5", "pi5-guest")
 RATE = 48_000_000               # the UART clock the mailbox gives here
 OTHER_RATE = 96_000_000
 DEFAULT_RATE = 48_000_000       # BOARD_CLOCK_DEFAULT
+NO_ANSWER = 0xFFFFFFFF          # MB_GetClockRate() when the firmware is silent
 DEFAULT_BAUD = 115_200          # BOARD_BAUD_DEFAULT
 UNTOUCHED = 0xFFFFFFFF          # a pin controller's register as LogicBoard fills it
 OFF, UP = 0, 1                  # tGpioPull
@@ -113,7 +114,8 @@ def test_the_tree_s_address_and_the_defaults_are_taken(board):
     assert (step["found"], step["address"], step["baud"]) == ("yes", "56 34 12 00 00 02", str(DEFAULT_BAUD))
 
 
-@pytest.mark.parametrize("mailbox, rate", [(OTHER_RATE, OTHER_RATE), (0, DEFAULT_RATE), (None, DEFAULT_RATE)])
+@pytest.mark.parametrize("mailbox, rate", [(OTHER_RATE, OTHER_RATE), (0, DEFAULT_RATE), (NO_ANSWER, DEFAULT_RATE),
+                                           (None, DEFAULT_RATE)])
 def test_the_uart_s_clock_is_the_mailbox_s_or_the_default(board, mailbox, rate):
     assert board("cm4", mailbox=mailbox)[0]["rate"] == str(rate)
 

@@ -226,7 +226,7 @@ static BOOL step_find(void *context, const char *prefix, const char *operands)
     print_hex(prefix, ".clock", (ULONG)board->clock.count);
     /* The number at the GIC, which is what gic400.library takes */
     logic_key(key, prefix, ".interrupt");
-    kv_num(key, board->interrupt.controller != NULL ? DT_GetGicNumber(state->deviceTree, &board->interrupt) : -1);
+    kv_num(key, board->interrupt.controller != NULL ? CDT_GetGicNumber(state->deviceTree, &board->interrupt) : -1);
     logic_print_number(prefix, ".rate", board->uartClock);
     logic_print_number(prefix, ".baud", board->maxBaud);
     logic_print_text(prefix, ".chip", board->chip);

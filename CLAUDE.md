@@ -77,8 +77,8 @@ tests/run.sh host       # the logic tier and the gates (tests/README.md)
   `dist/Install-Harald`, and the lists of what it copies and what to delete in both readmes.
 - **A board for `btuart.device`:** what differs between boards is read from the device tree in
   `board.c` (UART, pins, power line, speed); a new kind of UART is a second `struct UartOps`
-  beside `pl011.c`. A node is taken only if `DT_IsAvailable()` says so and a pin only if
-  `DT_IsPinFree()` does; else the device does not start. The board's tree goes into
+  beside `pl011.c`. A node is taken only if `CDT_IsAvailable()` says so and a pin only if
+  `CDT_IsPinFree()` does; else the device does not start. The board's tree goes into
   `tests/logic/test_board.py`.
 - **Something on the Amiga to look at hardware with:** the rig programs in `tests/rig/` are
   built, never installed. `HciTest` drives a transport unit with the stack stopped, `DtDump`

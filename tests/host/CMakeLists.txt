@@ -3,7 +3,8 @@
 # The native build of the logic programs (tests/README.md): the core and the programs of
 # tests/logic for the development host, with the host's sanitizers. tests/run.sh builds it
 # into tests/.host. The harness's grammar and step loop are compiled from the submodule;
-# its fake exec is left out, as the core makes no operating-system calls.
+# its fake exec is left out, as the core makes no operating-system calls, and debugline.c stands
+# in for Emu68's debug log.
 
 cmake_minimum_required(VERSION 3.14)
 project(harald_host LANGUAGES C)
@@ -21,7 +22,7 @@ include(${ROOT}/audio/remote_sources.cmake)
 set(SANITIZE -fsanitize=address,undefined -fno-sanitize-recover=undefined)
 include_directories(${ROOT} ${ROOT}/host/include ${EMU68}/include ${EMU68}/testing/include)
 
-add_library(harness OBJECT ${EMU68}/testing/src/kv.c ${EMU68}/testing/src/steps.c)
+add_library(harness OBJECT ${EMU68}/testing/src/kv.c ${EMU68}/testing/src/steps.c debugline.c)
 target_compile_options(harness PRIVATE -O1 -g -ffunction-sections)
 
 add_executable(LogicCore ${ROOT}/tests/logic/core.c ${HARALD_CORE_SOURCES} $<TARGET_OBJECTS:harness>)

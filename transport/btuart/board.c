@@ -46,10 +46,11 @@
 #define BOARD_EXPANDER "raspberrypi,firmware-gpio" /* the firmware's GPIO expander */
 #define BOARD_EXPANDER_FIRST 128u            /* the mailbox's number of the expander's line 0 */
 #define BOARD_CLOCK_UART 2u                  /* the mailbox's number of the UART clock */
+#define BOARD_CLOCK_FAILED 0xFFFFFFFFu       /* the mailbox's rate when the firmware did not answer */
 #define BOARD_CLOCK_DEFAULT 48000000u        /* the UART clock the firmware sets up, should it not say */
 #define BOARD_BAUD_DEFAULT 115200u           /* the line speed of a board that names none */
 #define BOARD_GPIO_ACTIVE_LOW 1u             /* in a GPIO's flags cell: asserted is low */
-#define BOARD_POWER_CELLS 3u                 /* shutdown-gpios: controller, line, flags */
+#define BOARD_POWER_CELLS 2u                 /* what the expander takes in shutdown-gpios: line, flags */
 #define BOARD_FUNCTION_MAX 7u                /* the highest value of a pin's function field */
 #define BOARD_PIN_MAX 57u                    /* the highest pin of the pin controller */
 
@@ -113,7 +114,7 @@ static const struct H4Extra broadcomExtras[] = {{0x07, 63}, {0x00, 0}, {0x31, 0}
  */
 static BOOL board_uart(APTR DeviceTreeBase, APTR uart, struct Board *board)
 {
-    if (!DT_IsAvailable(DeviceTreeBase, uart))
+    if (!CDT_IsAvailable(DeviceTreeBase, uart))
     {
         Kprintf("[btuart] the controller's UART (%s) is switched off or taken\n", DT_GetKeyName(uart));
         return FALSE;
@@ -121,15 +122,15 @@ static BOOL board_uart(APTR DeviceTreeBase, APTR uart, struct Board *board)
     board->uartOps = NULL;
     for (ULONG index = 0; index < sizeof(uarts) / sizeof(uarts[0]); index++)
     {
-        if (DT_IsCompatible(DeviceTreeBase, uart, (CONST_STRPTR)uarts[index]->compatible))
+        if (CDT_IsCompatible(DeviceTreeBase, uart, (CONST_STRPTR)uarts[index]->compatible))
         {
             board->uartOps = uarts[index];
         }
     }
-    board->uartRegisters = DT_GetBaseAddressVirtual(DeviceTreeBase, uart, 0);
+    board->uartRegisters = CDT_GetRegAddress(DeviceTreeBase, uart, 0);
     /* Which controller the interrupt arrives at is not judged here: the interrupt library says at the unit's
      * opening whether it serves it */
-    const BOOL interrupt = DT_ResolveInterrupt(DeviceTreeBase, uart, 0, &board->interrupt);
+    const BOOL interrupt = CDT_GetInterrupt(DeviceTreeBase, uart, 0, &board->interrupt);
     if (board->uartOps == NULL || board->uartRegisters == NULL || !interrupt)
     {
         Kprintf("[btuart] the controller's UART (%s) cannot be driven\n", DT_GetKeyName(uart));
@@ -145,30 +146,25 @@ static BOOL board_uart(APTR DeviceTreeBase, APTR uart, struct Board *board)
  * @bluetooth: the controller's node
  * @board: where the line goes
  *
- * "shutdown-gpios" names the GPIO controller by its phandle, the line and
- * its flags. Only the firmware's expander is driven.
+ * "shutdown-gpios" names the GPIO controller, the line and its flags. Only
+ * the firmware's expander is driven.
  */
 static void board_power_line(APTR DeviceTreeBase, APTR bluetooth, struct Board *board)
 {
-    APTR property = DT_FindProperty(bluetooth, (CONST_STRPTR) "shutdown-gpios");
-    const __be32 *cells = property != NULL ? DT_GetPropValue(property) : NULL;
+    struct dt_reference line;
 
     board->power = BOARD_POWER_NONE;
-    if (cells == NULL || DT_GetPropLen(property) < BOARD_POWER_CELLS * sizeof(__be32))
+    if (!CDT_GetReference(DeviceTreeBase, bluetooth, "shutdown-gpios", "#gpio-cells", 0, &line) ||
+        line.cells < BOARD_POWER_CELLS)
     {
         return;
     }
-
-    APTR root = DT_OpenKey((CONST_STRPTR) "/");
-    APTR controller = DT_FindByPHandle(DeviceTreeBase, root, be32(cells[0]));
-
-    if (board->mailboxBase != NULL && DT_IsCompatible(DeviceTreeBase, controller, (CONST_STRPTR)BOARD_EXPANDER))
+    if (board->mailboxBase != NULL && CDT_IsCompatible(DeviceTreeBase, line.key, (CONST_STRPTR)BOARD_EXPANDER))
     {
         board->power = BOARD_POWER_MAILBOX;
-        board->powerLine = BOARD_EXPANDER_FIRST + be32(cells[1]);
-        board->powerActiveLow = (BOOL)((be32(cells[2]) & BOARD_GPIO_ACTIVE_LOW) != 0);
+        board->powerLine = BOARD_EXPANDER_FIRST + be32(line.args[0]);
+        board->powerActiveLow = (BOOL)((be32(line.args[1]) & BOARD_GPIO_ACTIVE_LOW) != 0);
     }
-    DT_CloseKey(root);
 }
 
 /**
@@ -255,11 +251,11 @@ static const __be32 *board_cells(APTR DeviceTreeBase, APTR key, const char *name
 static BOOL board_pin_controller(APTR DeviceTreeBase, APTR group, struct Board *board)
 {
     APTR controller = DT_GetParent(group);
-    APTR registers = DT_GetBaseAddressVirtual(DeviceTreeBase, controller, 0);
+    APTR registers = CDT_GetRegAddress(DeviceTreeBase, controller, 0);
 
     for (ULONG index = 0; registers != NULL && index < sizeof(pinControllers) / sizeof(pinControllers[0]); index++)
     {
-        if (DT_IsCompatible(DeviceTreeBase, controller, (CONST_STRPTR)pinControllers[index].compatible))
+        if (CDT_IsCompatible(DeviceTreeBase, controller, (CONST_STRPTR)pinControllers[index].compatible))
         {
             board->gpioRegisters = registers;
             board->pinController = &pinControllers[index];
@@ -334,7 +330,7 @@ static BOOL board_pin_group(APTR DeviceTreeBase, APTR group, struct Board *board
 
     APTR controller = DT_GetParent(group);
 
-    if (!DT_IsAvailable(DeviceTreeBase, controller))
+    if (!CDT_IsAvailable(DeviceTreeBase, controller))
     {
         Kprintf("[btuart] the UART's pin controller (%s) is switched off or taken\n", DT_GetKeyName(controller));
         return FALSE;
@@ -349,7 +345,7 @@ static BOOL board_pin_group(APTR DeviceTreeBase, APTR group, struct Board *board
         {
             continue;
         }
-        if (!DT_IsPinFree(DeviceTreeBase, controller, number))
+        if (!CDT_IsPinFree(DeviceTreeBase, controller, number))
         {
             Kprintf("[btuart] GPIO %ld, one of the UART's pins, is taken\n", number);
             return FALSE;
@@ -374,23 +370,21 @@ static BOOL board_pin_group(APTR DeviceTreeBase, APTR group, struct Board *board
 static BOOL board_uart_pins(APTR DeviceTreeBase, APTR uart, struct Board *board)
 {
     ULONG count;
-    const __be32 *groups = board_cells(DeviceTreeBase, uart, "pinctrl-0", &count);
-    APTR root = DT_OpenKey((CONST_STRPTR) "/");
+    struct dt_reference group;
     BOOL usable = TRUE;
 
+    (void)board_cells(DeviceTreeBase, uart, "pinctrl-0", &count);
     board->pinCount = 0;
     board->gpioRegisters = NULL;
     board->pinController = NULL;
     for (ULONG index = 0; usable && index < count; index++)
     {
-        APTR group = DT_FindByPHandle(DeviceTreeBase, root, be32(groups[index]));
-
-        if (group != NULL)
+        /* A phandle that no node has is passed over */
+        if (CDT_GetReference(DeviceTreeBase, uart, "pinctrl-0", NULL, index, &group))
         {
-            usable = board_pin_group(DeviceTreeBase, group, board);
+            usable = board_pin_group(DeviceTreeBase, group.key, board);
         }
     }
-    DT_CloseKey(root);
 
     return usable;
 }
@@ -406,17 +400,16 @@ static BOOL board_uart_pins(APTR DeviceTreeBase, APTR uart, struct Board *board)
  */
 static APTR board_controller(APTR DeviceTreeBase)
 {
-    CONST_STRPTR path = DeviceTreeBase != NULL ? DT_GetAlias(DeviceTreeBase, (CONST_STRPTR)BOARD_ALIAS) : NULL;
-    APTR bluetooth = path != NULL ? DT_OpenKey(path) : NULL;
+    APTR bluetooth = DeviceTreeBase != NULL ? CDT_FindKeyByAlias(DeviceTreeBase, (CONST_STRPTR)BOARD_ALIAS) : NULL;
 
     if (bluetooth == NULL)
     {
         Kprintf("[btuart] the device tree names no Bluetooth controller\n");
         return NULL;
     }
-    if (!DT_IsAvailable(DeviceTreeBase, bluetooth))
+    if (!CDT_IsAvailable(DeviceTreeBase, bluetooth))
     {
-        Kprintf("[btuart] the Bluetooth controller (%s) is switched off or taken\n", path);
+        Kprintf("[btuart] the Bluetooth controller (%s) is switched off or taken\n", DT_GetKeyName(bluetooth));
         DT_CloseKey(bluetooth);
         return NULL;
     }
@@ -443,7 +436,7 @@ BOOL board_find(struct ExecBase *SysBase, struct Board *board)
     {
         return FALSE;
     }
-    if (!DT_GetClock(DeviceTreeBase, &board->clock))
+    if (!CDT_GetClock(DeviceTreeBase, &board->clock))
     {
         Kprintf("[btuart] the device tree names no clock\n");
         DT_CloseKey(bluetooth);
@@ -456,11 +449,11 @@ BOOL board_find(struct ExecBase *SysBase, struct Board *board)
 
     board->mailboxBase = MailboxBase;
     board->uartClock = MailboxBase != NULL ? MB_GetClockRate(BOARD_CLOCK_UART) : 0;
-    if (board->uartClock == 0)
+    if (board->uartClock == 0 || board->uartClock == BOARD_CLOCK_FAILED)
     {
         board->uartClock = BOARD_CLOCK_DEFAULT;
     }
-    board->maxBaud = DT_GetPropertyValueULONG(DeviceTreeBase, bluetooth, "max-speed", BOARD_BAUD_DEFAULT);
+    board->maxBaud = CDT_GetPropULONG(DeviceTreeBase, bluetooth, "max-speed", BOARD_BAUD_DEFAULT);
     board_power_line(DeviceTreeBase, bluetooth, board);
     board_address(DeviceTreeBase, bluetooth, board);
     board_chip(DeviceTreeBase, bluetooth, board);

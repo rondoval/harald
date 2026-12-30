@@ -69,16 +69,15 @@ int main(void)
         return RETURN_FAIL;
     }
 
-    CONST_STRPTR path = DT_GetAlias(DeviceTreeBase, (CONST_STRPTR) "gpio");
-    APTR key = path != NULL ? DT_OpenKey(path) : NULL;
-    const UBYTE *registers = DT_GetBaseAddressVirtual(DeviceTreeBase, key, 0);
+    APTR key = CDT_FindKeyByAlias(DeviceTreeBase, (CONST_STRPTR) "gpio");
+    const UBYTE *registers = CDT_GetRegAddress(DeviceTreeBase, key, 0);
 
-    if (registers == NULL || !DT_IsCompatible(DeviceTreeBase, key, (CONST_STRPTR) "brcm,bcm2711-gpio"))
+    if (registers == NULL || !CDT_IsCompatible(DeviceTreeBase, key, (CONST_STRPTR) "brcm,bcm2711-gpio"))
     {
         printf("no BCM2711 pin controller\n");
         return RETURN_FAIL;
     }
-    printf("pin controller %s at %08lx\n", (const char *)path, (ULONG)registers);
+    printf("pin controller %s at %08lx\n", (const char *)DT_GetKeyName(key), (ULONG)registers);
     for (ULONG pin = 0; pin < PIN_COUNT; pin++)
     {
         printf("pin %2lu function %lu pull %lu\n", pin,
