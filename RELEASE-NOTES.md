@@ -8,6 +8,8 @@
   old `gic400.library` in `LIBS:`.
 * **Headphones or a speaker that were disconnected play again** when the next program starts to
   play. Before, there was no sound until they connected by themselves or the stack was restarted.
+* **A speaker that is switched off and on again while something plays** is heard again a few seconds
+  after it connects. Before, it connected but stayed silent until the program was started again.
 * **After you forget the headphones or speaker in use,** the next program that plays uses another
   paired one. Before, there was no sound.
 * **Changing to other headphones or another speaker while something plays** ("Play sound here" in

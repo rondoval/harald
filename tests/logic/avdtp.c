@@ -13,6 +13,7 @@
  * after it as step.N.*:
  *
  *     present=<device>[:<hex>]     audio_source_present(), with the block kept with the bond or none
+ *     connected=<device>           audio_source_connected()
  *     gone=<device>                audio_source_gone()
  *     services=<device>:<hex>      audio_source_services() with a query's answer
  *     no_services=<device>         audio_source_services() for a query that failed
@@ -409,6 +410,21 @@ static BOOL step_device_call(void *context, const char *operands, void (*call)(s
     call(state->source, device);
 
     return TRUE;
+}
+
+/**
+ * step_connected() - audio_source_connected().
+ * @context: the program
+ * @prefix: the step's prefix, unused
+ * @operands: <device>
+ *
+ * Return: FALSE for operands that do not read.
+ */
+static BOOL step_connected(void *context, const char *prefix, const char *operands)
+{
+    (void)prefix;
+
+    return step_device_call(context, operands, audio_source_connected);
 }
 
 /**
@@ -905,6 +921,7 @@ static void print_state(const void *context, const char *prefix)
 
 static const struct LogicStep steps[] = {
     {"present", step_present},
+    {"connected", step_connected},
     {"gone", step_gone},
     {"services", step_services},
     {"no_services", step_no_services},

@@ -576,10 +576,14 @@ void audio_service_adapter_removed(struct AudioService *service)
  * audio_service_connected() - A paired sink has connected: the sink a player waits for is played to.
  * @service: the service
  * @device: the device
+ *
+ * One that connected by itself is left to set the stream up if it does;
+ * the source sees to that (audio_source_connected()).
  */
 void audio_service_connected(struct AudioService *service, ULONG device)
 {
     service_present(service, device);
+    audio_source_connected(service->source, device);
     if (service->playing && device == service->sink && !service->player.active)
     {
         service_play(service);

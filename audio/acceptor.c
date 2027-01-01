@@ -573,6 +573,9 @@ static void (*const acceptors[AVDTP_SIGNAL_LAST + 1])(struct AudioSource *source
  * @signal: its signal identifier
  * @parameters: its parameters
  * @length: their length
+ *
+ * While the source leaves the set-up to the sink, a command that did not
+ * configure the stream yet gives the sink AUDIO_SETUP_MS for the next.
  */
 void acceptor_command(struct AudioSource *source, struct AudioDevice *device, UBYTE label, UBYTE signal,
                       const UBYTE *parameters, ULONG length)
@@ -587,4 +590,8 @@ void acceptor_command(struct AudioSource *source, struct AudioDevice *device, UB
         return;
     }
     acceptors[signal](source, device, label, signal, parameters, length);
+    if (device->wait == AUDIO_WAIT_SETUP)
+    {
+        audio_wait_start(source, device, AUDIO_WAIT_SETUP, AUDIO_SETUP_MS);
+    }
 }

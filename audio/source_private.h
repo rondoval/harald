@@ -28,6 +28,7 @@
 #define AUDIO_LABELS 16u       /* transaction labels there are */
 #define AUDIO_ANSWER_MAX 12u   /* the longest parameters of an answer the source sends: a configuration */
 #define AUDIO_SINK_MS 3000u    /* how long the sink's next step is waited for: AVDTP 6.13's figure */
+#define AUDIO_SETUP_MS 2000u   /* how long a sink is given for each step of a set-up of its own; a working value */
 
 /* A channel's state. */
 enum AudioChannelState : UBYTE
@@ -53,6 +54,7 @@ enum AudioWait : UBYTE
     AUDIO_WAIT_SINK,  /* the sink's next step: its Open, its media channel, closing the media channel */
     AUDIO_WAIT_GRACE, /* the sink's own Start of a stream it configured */
     AUDIO_WAIT_RETRY, /* the time to try Set Configuration again after a collision */
+    AUDIO_WAIT_SETUP, /* the next step of a set-up the sink may make itself: its signalling channel, a command */
 };
 
 /* One channel of a device. */
@@ -98,6 +100,7 @@ struct AudioDevice
     BOOL  initiator;        /* the source configured the stream */
     BOOL  mayStart;         /* the source may start the stream: it configured it, or it started once, or the grace is over */
     BOOL  fallback;         /* Get All Capabilities was refused: Get Capabilities is used */
+    BOOL  reopened;         /* the sink refused the signalling channel once: it is asked for a second time, and no third */
     BOOL  renew;            /* the stream has another rate than the platform's sound: it is closed and set up anew */
     UBYTE wanted;           /* enum AudioWant */
     UBYTE ceiling;          /* the bitpool ceiling audio_source_play() gave, 0 for the default */

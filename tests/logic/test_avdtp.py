@@ -15,8 +15,8 @@ from avdtpsupport import (
     LOUDNESS, MEDIA, MEDIA_CODEC, MEDIA_TRANSPORT, MODE_MONO, MODE_STEREO, MONO, MPEG12, MTU, MULTIPLEXING,
     NOT_SUPPORTED_CHANNEL_MODE, NOT_SUPPORTED_CODEC_TYPE, NOT_SUPPORTED_COMMAND, NOT_SUPPORTED_MINIMUM_BITPOOL,
     NOT_SUPPORTED_SAMPLING_FREQUENCY, NOT_SUPPORTED_SUBBANDS, OPEN, PSM, RATE_48000, RECONFIGURE, RECOVERY, REJECT,
-    REPORTING, SB4, SB8, SECURITY_CONTROL, SEID, SEP_IN_USE, SEP_NOT_IN_USE, SET_CONFIGURATION, SIGNALING, SINK_MS,
-    SNR, SOURCE_CAPABILITIES, SRC, START, START_STREAM, STEREO, SUSPEND, SUSPEND_MS, UNSUPPORTED_CONFIGURATION,
+    REPORTING, SB4, SB8, SECURITY_CONTROL, SEID, SEP_IN_USE, SEP_NOT_IN_USE, SETUP_MS, SET_CONFIGURATION, SIGNALING,
+    SINK_MS, SNR, SOURCE_CAPABILITIES, SRC, START, START_STREAM, STEREO, SUSPEND, SUSPEND_MS, UNSUPPORTED_CONFIGURATION,
     VENDOR, VIDEO, accept, block, by_sink, calls, capability, codec, command, data, endpoint, fragment,
     general_reject, incoming, media_header, open_call, opened, parse, play, present, reassemble, reject,
     sbc_capabilities, sbc_info, sdp_attributes, seid, sends, sent, started, to_configured, to_open, to_streaming,
@@ -912,7 +912,7 @@ def test_an_open_of_the_sink_that_crosses_the_sources_own_is_refused(avdtp):
 @pytest.mark.covers("audio_source_channel_incoming")
 def test_a_signalling_channel_the_sink_opens_while_the_sources_is_opening_wins(avdtp):
     steps = avdtp(present(1, block()), play(), incoming(1, SINK_CHANNEL), opened(SIGNALING), "device=0")
-    assert steps[2].calls == [f"close {SIGNALING}", sent(SINK_CHANNEL, command(0, DISCOVER))]
+    assert steps[2].calls == [f"close {SIGNALING}"]
     assert steps[3].calls == []
     assert steps[4].group("device")["signaling"] == str(SINK_CHANNEL)
 
@@ -1185,9 +1185,10 @@ def test_a_stream_the_sink_set_up_ends_with_its_signalling_channel_or_its_link(a
 
 
 @pytest.mark.covers("audio_source_channel_closed")
-def test_a_signalling_channel_that_never_opens_fails_the_play(avdtp):
-    steps = avdtp(present(1, block()), play(), f"closed={SIGNALING}", opened(SIGNALING))
-    assert steps[2].calls == ["notify 1 failed"] and steps[3].calls == []
+def test_a_refused_signalling_channel_that_is_told_as_open_afterwards_is_ignored(avdtp):
+    steps = avdtp(present(1, block()), play(), f"closed={SIGNALING}", opened(SIGNALING), "device=0")
+    assert calls(steps[2:]) == [] and steps[3].wait == SETUP_MS
+    assert steps[4].group("device")["signaling"] == "0"
 
 
 @pytest.mark.covers("AudioSourceOps.open")
@@ -1315,3 +1316,84 @@ def test_the_device_table_reports_each_sink_and_a_gone_sinks_slot_is_taken_again
     assert steps[4].group("device")["id"] == "7" and steps[5].group("device")["id"] == "6"
     assert steps[5].group("device")["version"] == str(0x0102)
     assert steps[6].group("device") == {"found": "no"}
+
+
+# A sink that connects by itself: its own set-up goes first ------------------------------------------------------------
+
+@pytest.mark.covers("audio_source_connected")
+def test_a_sink_that_connected_and_does_nothing_is_set_up_by_the_source_after_a_wait(avdtp):
+    steps = avdtp(present(1, block()), "connected=1", play(), f"tick={SETUP_MS - 1}", "tick=1")
+    assert calls(steps[:4]) == [] and steps[2].wait == SETUP_MS
+    assert steps[4].calls == [open_call(1, SIGNALING)]
+
+
+@pytest.mark.covers("audio_source_connected")
+def test_news_of_the_connection_the_source_asked_for_makes_it_wait_for_nothing(avdtp):
+    steps = avdtp(present(1, block()), play(), "connected=1", opened(SIGNALING))
+    assert steps[2].calls == [] and steps[2].wait == FOREVER
+    assert steps[3].calls == [sent(SIGNALING, command(0, DISCOVER))]
+
+
+@pytest.mark.covers("audio_source_connected")
+def test_a_sink_the_source_was_not_told_of_is_not_waited_for(avdtp):
+    steps = avdtp("connected=1")
+    assert steps[0].calls == [] and steps[0].wait == FOREVER
+
+
+@pytest.mark.covers("audio_source_channel_incoming")
+def test_a_sink_that_opens_the_signalling_channel_and_goes_no_further_is_set_up_by_the_source(avdtp):
+    steps = avdtp(present(1, block()), "connected=1", play(), f"tick={SETUP_MS - 1}", incoming(1, SINK_CHANNEL),
+                  f"tick={SETUP_MS - 1}", "tick=1")
+    assert calls(steps[:6]) == []
+    assert steps[6].calls == [sent(SINK_CHANNEL, command(0, DISCOVER))]
+
+
+@pytest.mark.covers("audio_source_channel_data")
+def test_each_command_of_the_sinks_set_up_gives_it_time_for_the_next_and_its_stream_is_started(avdtp):
+    setup = [step for command_step in by_sink()[2:] for step in (f"tick={SETUP_MS - 1}", command_step)]
+    steps = avdtp(present(1, block()), "connected=1", play(), by_sink()[1], *setup, f"tick={GRACE_MS}",
+                  data(SINK_CHANNEL, accept(0, START_STREAM)))
+    assert all(parse(packet)["message"] == ACCEPT for packet in sends(steps[:-2], SINK_CHANNEL))
+    assert steps[-2].calls == [sent(SINK_CHANNEL, command(0, START_STREAM, seid(2)))]
+    assert steps[-1].calls == [started(1, channel=SINK_MEDIA)]
+
+
+@pytest.mark.covers("audio_source_channel_data")
+def test_a_sink_whose_configuration_is_refused_may_send_another(avdtp):
+    refused = command(0, SET_CONFIGURATION, seid(SEID) + seid(2) + transport() + codec(b"", codec_type=AAC))
+    steps = avdtp(present(1, block()), "connected=1", play(), incoming(1, SINK_CHANNEL), f"tick={SETUP_MS - 1}",
+                  data(SINK_CHANNEL, refused), f"tick={SETUP_MS - 1}", *by_sink()[4:5])
+    assert parse(steps[5].sent(SINK_CHANNEL)[0])["message"] == REJECT
+    assert steps[6].calls == [] and steps[7].calls == [sent(SINK_CHANNEL, accept(2, SET_CONFIGURATION))]
+
+
+@pytest.mark.covers("audio_source_release", "audio_source_connected")
+def test_release_ends_the_wait_for_the_sinks_set_up(avdtp):
+    steps = avdtp(present(1, block()), "connected=1", play(), "release=1", f"tick={SETUP_MS}")
+    assert steps[3].wait == FOREVER and calls(steps) == []
+
+
+@pytest.mark.covers("audio_source_channel_closed")
+def test_a_sink_that_refuses_the_signalling_channel_is_asked_once_more_and_then_the_play_fails(avdtp):
+    steps = avdtp(present(1, block()), play(), f"closed={SIGNALING}", f"tick={SETUP_MS - 1}", "tick=1",
+                  f"closed={SIGNALING + 1}", f"tick={SETUP_MS}", play())
+    assert calls(steps[2:4]) == [] and steps[2].wait == SETUP_MS
+    assert steps[4].calls == [open_call(1, SIGNALING + 1)]
+    assert steps[5].calls == ["notify 1 failed"] and steps[5].wait == FOREVER
+    assert steps[6].calls == [] and steps[7].calls == [open_call(1, SIGNALING + 2)]
+
+
+@pytest.mark.covers("audio_source_channel_closed", "audio_source_channel_incoming")
+def test_a_sink_that_refuses_the_signalling_channel_and_sets_the_stream_up_itself_has_it_started(avdtp):
+    """Seen in a trace: headphones refuse a channel asked for too early, open their own and wait for the Start."""
+    steps = avdtp(present(1, block()), play(), f"closed={SIGNALING}", *by_sink()[1:], f"tick={GRACE_MS}",
+                  data(SINK_CHANNEL, accept(0, START_STREAM)))
+    assert open_call(1, SIGNALING + 1) not in calls(steps)
+    assert steps[-2].calls == [sent(SINK_CHANNEL, command(0, START_STREAM, seid(2)))]
+    assert steps[-1].calls == [started(1, channel=SINK_MEDIA)]
+
+
+@pytest.mark.covers("audio_source_gone")
+def test_a_sink_whose_connection_ends_after_it_refused_the_channel_is_not_asked_again(avdtp):
+    steps = avdtp(present(1, block()), play(), f"closed={SIGNALING}", "gone=1", f"tick={SETUP_MS}")
+    assert steps[3].wait == FOREVER and steps[4].calls == []

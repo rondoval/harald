@@ -14,6 +14,8 @@
  *
  * What is next, when no command of the source's is under way:
  *
+ *     play, the sink has just connected  wait for its own set-up, AUDIO_SETUP_MS a step
+ *     play, the sink refused the channel the same, once; then open one again
  *     play, no signalling channel        open one
  *     play, idle                         Discover: the set-up (initiator.c)
  *     play or pause, configured by the source   Open
@@ -202,16 +204,34 @@ static void advance_release(struct AudioSource *source, struct AudioDevice *devi
 }
 
 /**
+ * advance_unconnected() - Open the signalling channel to a device the platform wants to play to.
+ * @source: the source
+ * @device: the device, without a signalling channel
+ *
+ * Not while a sink that connected, or refused the source's channel, may
+ * still open its own.
+ */
+static void advance_unconnected(struct AudioSource *source, struct AudioDevice *device)
+{
+    if (device->wanted == AUDIO_WANT_PLAY && device->wait == AUDIO_WAIT_NONE)
+    {
+        channel_open_signaling(source, device);
+    }
+}
+
+/**
  * advance_idle() - Start the set-up of a stream the platform wants to play.
  * @source: the source
  * @device: the device: idle, its signalling channel open, no command under way
  *
- * Nothing is started while a collision's delay runs. A sink that took the
+ * Nothing is started while a collision's delay runs, or while the sink may
+ * be setting the stream up itself: two set-ups at once get in each other's
+ * way, and a sink's own only needs its Start from here. A sink that took the
  * endpoint since the platform asked makes the wish busy.
  */
 static void advance_idle(struct AudioSource *source, struct AudioDevice *device)
 {
-    if (device->wanted != AUDIO_WANT_PLAY || device->wait == AUDIO_WAIT_RETRY)
+    if (device->wanted != AUDIO_WANT_PLAY || device->wait != AUDIO_WAIT_NONE)
     {
         return;
     }
@@ -324,9 +344,9 @@ void stream_advance(struct AudioSource *source, struct AudioDevice *device)
     {
         advance_stream(source, device);
     }
-    else if (device->signaling.state == AUDIO_CHANNEL_ABSENT && device->wanted == AUDIO_WANT_PLAY)
+    else if (device->signaling.state == AUDIO_CHANNEL_ABSENT)
     {
-        channel_open_signaling(source, device);
+        advance_unconnected(source, device);
     }
 }
 
@@ -338,7 +358,8 @@ void stream_advance(struct AudioSource *source, struct AudioDevice *device)
  * The sink that did not take its next step in time has its stream
  * aborted; the grace for the sink's Start is over; a collision's delay is
  * over and Set Configuration is sent again, when the endpoint is still
- * free and the stream still wanted.
+ * free and the stream still wanted; the sink that connected makes no
+ * set-up of its own, and the source makes it.
  */
 void stream_wait_over(struct AudioSource *source, struct AudioDevice *device)
 {

@@ -192,6 +192,7 @@ void audio_give_up(struct AudioSource *source, struct AudioDevice *device, UBYTE
     device->candidateCount = 0;
     device->candidate = 0;
     device->retries = 0;
+    device->reopened = FALSE;
     if (device->wait == AUDIO_WAIT_RETRY)
     {
         device->wait = AUDIO_WAIT_NONE;
@@ -243,6 +244,26 @@ void audio_source_present(struct AudioSource *source, ULONG device, const UBYTE 
     if (block == NULL || !record_block_read(block, length, &found->version))
     {
         found->querying = source->ops->query(source->context, device);
+    }
+}
+
+/**
+ * audio_source_connected() - A sink the source was told of has connected.
+ * @source: the source
+ * @device: the device
+ *
+ * It may have connected to set a stream up itself, as a speaker does that
+ * is switched on. It is given AUDIO_SETUP_MS to begin before the source
+ * opens a channel of its own. Nothing is waited for when a channel is
+ * there or asked for already: then the source made the connection.
+ */
+void audio_source_connected(struct AudioSource *source, ULONG device)
+{
+    struct AudioDevice *found = audio_device_find(source, device);
+
+    if (found != NULL && found->signaling.state == AUDIO_CHANNEL_ABSENT)
+    {
+        audio_wait_start(source, found, AUDIO_WAIT_SETUP, AUDIO_SETUP_MS);
     }
 }
 
@@ -356,6 +377,7 @@ void audio_source_play(struct AudioSource *source, ULONG device, ULONG rate, UBY
     found->rate = rate;
     found->ceiling = bitpool;
     found->retries = 0;
+    found->reopened = FALSE;
     stream_match_rate(found);
     stream_advance(source, found);
 }

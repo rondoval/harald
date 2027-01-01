@@ -66,6 +66,7 @@ ANSWER_MS = 3000                # T_GAVDP100's top (GAVDP 8)
 SUSPEND_MS = 10000              # Suspend's answer
 SINK_MS = 3000                  # the sink's next step (AVDTP 6.13)
 GRACE_MS = 1000                 # the sink's own Start
+SETUP_MS = 2000                 # each step of a set-up of the sink's own (AUDIO_SETUP_MS)
 RATE_44100, RATE_48000 = 44100, 48000
 
 # What the source offers (audio/source.h): 44.1 and 48 kHz, mono, stereo and joint stereo, every block length,

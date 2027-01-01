@@ -132,8 +132,28 @@ def test_after_a_sink_is_forgotten_the_next_player_uses_another_paired_one(servi
 
 @pytest.mark.covers("audio_service_connected")
 def test_a_sink_that_connects_by_itself_while_a_player_plays_is_played_to(service):
-    steps = service(*streaming(), *disconnected(), device(connected=True), f"connected={SPEAKER}")
-    assert steps[-1].calls == [opens(SPEAKER, NEXT)]
+    steps = service(*streaming(), *disconnected(), device(connected=True), f"connected={SPEAKER}",
+                    f"tick={av.SETUP_MS}")
+    assert steps[-2].calls == [] and steps[-1].calls == [opens(SPEAKER, NEXT)]
+
+
+@pytest.mark.covers("audio_service_connected", "audio_service_channel_incoming")
+def test_a_speaker_switched_off_and_on_that_sets_its_stream_up_itself_is_played_to_without_a_new_player(service):
+    signaling, media, mine = 7, 8, NEXT
+    back = [device(connected=True), f"connected={SPEAKER}", *av.by_sink(SPEAKER)[1:], f"tick={av.GRACE_MS}",
+            av.data(signaling, av.accept(0, av.START_STREAM)), sound()]
+    steps = service(*streaming(), *disconnected(), *back)
+    after = steps[-len(back):]
+    assert opens(SPEAKER, mine) not in calls(after)
+    assert after[-3].sent(signaling) == [av.command(0, av.START_STREAM, av.seid(2))]
+    assert after[-2].streaming and len(after[-1].sent(media)) == 1
+
+
+@pytest.mark.covers("audio_service_channel_closed", "audio_service_device_changed")
+def test_a_sink_that_cannot_be_reached_is_not_asked_a_second_time(service):
+    steps = service(*known(), play(), *disconnected(), f"closed={SIGNALING}", f"tick={av.SETUP_MS}", "pause", play())
+    assert calls(steps[3:-1]) == []
+    assert steps[-1].calls == [opens(SPEAKER, SIGNALING + 1)]
 
 
 @pytest.mark.covers("audio_service_connected")

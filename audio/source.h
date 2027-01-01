@@ -24,6 +24,7 @@
  *                    AUDIO_SOURCE_PSM with AUDIO_SOURCE_SECURITY
  *     SERVICE_PRESENT of AUDIO_SOURCE_SINK_SERVICE   HaraldGetDeviceData()
  *                                with that tag, then audio_source_present()
+ *                                and audio_source_connected()
  *     DEVICE_CHANGED, the device no longer connected   audio_source_gone()
  *     REQUEST_COMPLETE of a query   HaraldGetServices(), then
  *                                   audio_source_services(); with no
@@ -91,6 +92,12 @@
  *   one gives a usable SBC configuration; Set Configuration (media
  *   transport and media codec); Open; the media channel; Start when the
  *   platform plays. One command of the source is under way at a time.
+ * - Who sets up: a sink that connects by itself, as a speaker does that is
+ *   switched on, often sets the stream up too, and then waits for the
+ *   Start. The source leaves it to the sink: after the connection, after
+ *   the sink's signalling channel and after each of its commands it waits
+ *   AUDIO_SETUP_MS for the next step, and begins its own set-up only when
+ *   none comes. A stream the sink set up is started as said below.
  * - The configuration chosen: the platform's rate when the sink has it,
  *   else the other of 44.1 and 48 kHz; joint stereo, else stereo, else
  *   mono; 16 blocks, else 12, 8, 4; 8 subbands; loudness, else SNR; the
@@ -116,6 +123,8 @@
  *   ignored.
  * - The signalling channel: one per device. A device that opens one
  *   while the source's own is still opening wins: the source's is closed.
+ *   A sink that refuses the source's channel and stays connected is asked
+ *   once more after AUDIO_SETUP_MS, unless it has opened its own by then.
  *   A second channel the device opens is the media channel when a stream
  *   waits for the device to open it, and is closed otherwise.
  * - Timers: the answer to a command is waited for T_GAVDP100 (3 s, the top
@@ -296,6 +305,7 @@ void audio_source_init(struct AudioSource *source, const struct AudioSourceOps *
 void audio_source_stop(struct AudioSource *source);
 
 void audio_source_present(struct AudioSource *source, ULONG device, const UBYTE *block, ULONG length);
+void audio_source_connected(struct AudioSource *source, ULONG device);
 void audio_source_gone(struct AudioSource *source, ULONG device);
 void audio_source_services(struct AudioSource *source, ULONG device, const UBYTE *answer, ULONG length);
 

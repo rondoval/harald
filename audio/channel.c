@@ -8,6 +8,9 @@
  *   plays to a sink that has none, or taken when the sink opens it. One
  *   the sink opens while the source's own is still opening wins, and the
  *   source's is closed: it is the one that is open already.
+ * - A sink may refuse the source's signalling channel because it is about
+ *   to open its own. The source asks once more, AUDIO_SETUP_MS later, when
+ *   the sink has not opened one by then.
  * - The media channel is opened by whoever sent Open, once its answer
  *   accepted it (8.12.2). A second channel the sink opens is taken as the
  *   media channel while the stream waits for the sink to open it, and is
@@ -201,7 +204,8 @@ void audio_source_channel_opened(struct AudioSource *source, ULONG channel, ULON
  * @channel: the channel
  * @mtu: the largest message to send on it
  *
- * The source's own, when it is still opening, is closed.
+ * The source's own, when it is still opening, is closed. The device is
+ * given AUDIO_SETUP_MS to go on and set the stream up.
  */
 static void channel_take_signaling(struct AudioSource *source, struct AudioDevice *device, ULONG channel, ULONG mtu)
 {
@@ -211,6 +215,7 @@ static void channel_take_signaling(struct AudioSource *source, struct AudioDevic
     }
     channel_take(&device->signaling, channel, mtu, AUDIO_CHANNEL_OPEN);
     signal_reset(device);
+    audio_wait_start(source, device, AUDIO_WAIT_SETUP, AUDIO_SETUP_MS);
     stream_advance(source, device);
 }
 
@@ -277,6 +282,31 @@ static void channel_media_closed(struct AudioSource *source, struct AudioDevice 
 }
 
 /**
+ * channel_refused() - The sink refused the source's signalling channel: leave it time for its own, once.
+ * @source: the source
+ * @device: the device, its signalling channel closed
+ *
+ * The platform's wish to play stays. When the sink opens no channel in
+ * time, the source asks for its own again (stream.c). A sink whose
+ * connection ended does not come here: the platform has told of that
+ * (audio_source_gone()) and the source has forgotten the device.
+ *
+ * Return: FALSE when the channel was open, nobody plays, or it was refused before.
+ */
+static BOOL channel_refused(struct AudioSource *source, struct AudioDevice *device)
+{
+    if (device->signaling.state != AUDIO_CHANNEL_OPENING || device->wanted != AUDIO_WANT_PLAY || device->reopened)
+    {
+        return FALSE;
+    }
+    channel_drop(&device->signaling);
+    device->reopened = TRUE;
+    audio_wait_start(source, device, AUDIO_WAIT_SETUP, AUDIO_SETUP_MS);
+
+    return TRUE;
+}
+
+/**
  * audio_source_channel_closed() - A channel closed, or one the source asked for never opened.
  * @source: the source
  * @channel: the channel; its name is free from now on
@@ -292,7 +322,10 @@ void audio_source_channel_closed(struct AudioSource *source, ULONG channel)
     }
     if (!media)
     {
-        channel_end(source, device, FALSE);
+        if (!channel_refused(source, device))
+        {
+            channel_end(source, device, FALSE);
+        }
         return;
     }
     channel_drop(&device->media);

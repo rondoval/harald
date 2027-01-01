@@ -48,6 +48,8 @@
  * - A sink whose connection ended stays the sink: the next player connects
  *   to it again. One the user has forgotten does not, since connecting to
  *   it would pair with it again: the next player looks for another.
+ * - A sink that connects by itself while a player plays is played to. It may
+ *   set the stream up itself: the source waits for that (audio/source.h).
  * - There is one stream. When the user changes to another sink while a
  *   player plays, the sink before it closes its stream first; the new one
  *   is then connected to and played to, without the player's doing.
