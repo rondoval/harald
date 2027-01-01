@@ -14,6 +14,7 @@ set(HARALD_HID_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/input.c
     ${CMAKE_CURRENT_LIST_DIR}/record.c
     ${CMAKE_CURRENT_LIST_DIR}/session.c
+    ${CMAKE_CURRENT_LIST_DIR}/typing.c
     ${CMAKE_CURRENT_LIST_DIR}/../core/reader.c
     ${CMAKE_CURRENT_LIST_DIR}/../core/sdp_data.c
 )
