@@ -44,7 +44,7 @@ def items() -> list[trace.Item]:
 
 def hid_items() -> list[trace.Item]:
     """What the tests must cover of the HID host: the platform's calls into it, the calls it makes, what it tells
-    the platform of a device, and the key tables' functions."""
+    the platform of a device, and the functions of the key tables and of the keys typed."""
     header = (ROOT / "hid" / "host.h").read_text()
     listed = [trace.Item("HID host calls", name)
               for name in re.findall(r"^\w[\w \*]*?\b(hid_host_\w+)\(", header, re.M)]
@@ -54,6 +54,8 @@ def hid_items() -> list[trace.Item]:
                for name in re.findall(r"^    (HID_HOST_NOTICE_\w+),", header, re.M)]
     keys = (ROOT / "hid" / "amiga_keys.h").read_text()
     listed += [trace.Item("Amiga key calls", name) for name in re.findall(r"^\w[\w \*]*?\b(amiga_\w+)\(", keys, re.M)]
+    typing = (ROOT / "hid" / "typing.h").read_text()
+    listed += [trace.Item("typing calls", name) for name in re.findall(r"^\w[\w \*]*?\b(typing_\w+)\(", typing, re.M)]
     return listed
 
 

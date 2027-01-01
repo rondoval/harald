@@ -2,7 +2,7 @@
 
 Written by the suite's host tier (`run.sh host` rewrites it): every item the suite must cover, with the tests that cover it.
 
-**Uncovered: 0** of 266 items; known gaps: 0.
+**Uncovered: 0** of 271 items; known gaps: 0.
 
 ## core calls
 
@@ -199,6 +199,16 @@ Written by the suite's host tier (`run.sh host` rewrites it): every item the sui
 | amiga_key_code | `logic/test_hid_amiga_keys.py::test_a_key_the_amiga_does_not_have_has_no_code_and_no_qualifier`, `logic/test_hid_amiga_keys.py::test_every_usage_of_the_keyboard_page_maps_to_its_amiga_key_or_to_none`, `logic/test_hid_amiga_keys.py::test_no_two_keys_share_a_code_but_the_control_keys_and_the_key_in_num_locks_place` and 1 more |
 | amiga_key_qualifier | `logic/test_hid_amiga_keys.py::test_a_key_the_amiga_does_not_have_has_no_code_and_no_qualifier`, `logic/test_hid_amiga_keys.py::test_every_usage_of_the_keyboard_page_maps_to_its_amiga_key_or_to_none`, `logic/test_hid_amiga_keys.py::test_the_gui_keys_are_the_amiga_keys_and_both_control_keys_the_one_control` |
 | amiga_consumer_code | `logic/test_hid_amiga_keys.py::test_the_transport_keys_of_the_consumer_page_are_the_media_keys_and_nothing_else_has_a_code` |
+
+## typing calls
+
+| Item | Tests |
+|---|---|
+| typing_sent | `logic/test_hid_typing.py::test_the_keys_before_are_the_last_two_sent_the_last_one_first` |
+| typing_hold | `logic/test_hid_typing.py::test_a_key_held_repeats_after_the_delay_and_then_every_period`, `logic/test_hid_typing.py::test_a_repeat_comes_on_time_when_the_clock_wraps`, `logic/test_hid_typing.py::test_the_last_key_down_repeats_and_an_earlier_one_going_up_does_not_stop_it` |
+| typing_release | `logic/test_hid_typing.py::test_a_key_that_went_up_repeats_no_more`, `logic/test_hid_typing.py::test_the_last_key_down_repeats_and_an_earlier_one_going_up_does_not_stop_it` |
+| typing_repeat | `logic/test_hid_typing.py::test_a_key_held_repeats_after_the_delay_and_then_every_period`, `logic/test_hid_typing.py::test_a_repeat_comes_on_time_when_the_clock_wraps`, `logic/test_hid_typing.py::test_nothing_repeats_before_a_key_was_held` and 1 more |
+| typing_wait | `logic/test_hid_typing.py::test_a_key_held_repeats_after_the_delay_and_then_every_period`, `logic/test_hid_typing.py::test_a_key_that_went_up_repeats_no_more`, `logic/test_hid_typing.py::test_a_repeat_comes_on_time_when_the_clock_wraps` and 1 more |
 
 ## audio source calls
 

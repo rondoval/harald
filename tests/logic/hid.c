@@ -40,6 +40,14 @@
  *     device=<index>               hid_host_device() as step.N.device.*
  *     key=<usage>                  amiga_key_code() and amiga_key_qualifier() as step.N.key.*
  *     consumer_key=<usage>         amiga_consumer_code() as step.N.consumer_key.code
+ *     typed=<code>,<qualifier>     typing_sent() (hid/typing.h)
+ *     hold=<usage>,<delay>,<period>   typing_hold()
+ *     release=<usage>              typing_release()
+ *     repeat                       typing_repeat() as step.N.typing.repeat
+ *
+ * Each of the last four prints the typing after it as step.N.typing.*: wait
+ * (typing_wait()), held (the key's usage ID) and before.K.code and
+ * before.K.qualifier, the last key first.
  *
  * The result of a search is written as its entries, every number
  * big-endian, and handed to the host as the arrays of host.h: a service
@@ -82,6 +90,7 @@
 
 #include "hid/amiga_keys.h"
 #include "hid/host.h"
+#include "hid/typing.h"
 
 #define CALLS_MAX 600u          /* the host's calls kept for one step */
 #define CALL_TEXT 200u          /* one call as text */
@@ -117,6 +126,7 @@ struct Program
 {
     struct HidHost *host;                    /* the host under test */
     ULONG now;                               /* the time */
+    struct Typing typing;                    /* the keys typed, apart from the host */
     ULONG nextChannel;                       /* the next channel open() gives */
     ULONG full;                              /* messages send() still has no room for */
     ULONG broken;                            /* messages send() still refuses for good */
@@ -1303,6 +1313,113 @@ static BOOL step_consumer_key(void *context, const char *prefix, const char *ope
 }
 
 /**
+ * print_typing() - Print the keys typed before and the key held.
+ * @state: the program
+ * @prefix: the step's prefix
+ */
+static void print_typing(const struct Program *state, const char *prefix)
+{
+    char key[LOGIC_KEY_TEXT];
+
+    logic_print_number(prefix, ".typing.wait", typing_wait(&state->typing, state->now));
+    logic_print_number(prefix, ".typing.held", state->typing.held);
+    for (ULONG index = 0; index < TYPING_KEYS_BEFORE; index++)
+    {
+        logic_key(key, prefix, ".typing.before.%lu", (unsigned long)index);
+        logic_print_number(key, ".code", state->typing.before[index].code);
+        logic_print_number(key, ".qualifier", state->typing.before[index].qualifier);
+    }
+}
+
+/**
+ * step_typed() - Note a key whose down event went out.
+ * @context: the program
+ * @prefix: the step's prefix
+ * @operands: <code>,<qualifier>
+ *
+ * Return: FALSE for operands that do not read.
+ */
+static BOOL step_typed(void *context, const char *prefix, const char *operands)
+{
+    struct Program *state = context;
+    ULONG values[2];
+
+    if (!logic_numbers(operands, values, LOGIC_COUNT_OF(values)))
+    {
+        return FALSE;
+    }
+    typing_sent(&state->typing, (UBYTE)values[0], (UBYTE)values[1]);
+    print_typing(state, prefix);
+
+    return TRUE;
+}
+
+/**
+ * step_hold() - A key that repeats goes down.
+ * @context: the program
+ * @prefix: the step's prefix
+ * @operands: <usage>,<delay>,<period>
+ *
+ * Return: FALSE for operands that do not read.
+ */
+static BOOL step_hold(void *context, const char *prefix, const char *operands)
+{
+    struct Program *state = context;
+    ULONG values[3];
+
+    if (!logic_numbers(operands, values, LOGIC_COUNT_OF(values)))
+    {
+        return FALSE;
+    }
+    typing_hold(&state->typing, (UWORD)values[0], state->now, values[1], values[2]);
+    print_typing(state, prefix);
+
+    return TRUE;
+}
+
+/**
+ * step_release() - A key goes up.
+ * @context: the program
+ * @prefix: the step's prefix
+ * @operands: <usage>
+ *
+ * Return: FALSE for operands that do not read.
+ */
+static BOOL step_release(void *context, const char *prefix, const char *operands)
+{
+    struct Program *state = context;
+    ULONG usage;
+
+    if (!logic_numbers(operands, &usage, 1))
+    {
+        return FALSE;
+    }
+    typing_release(&state->typing, (UWORD)usage);
+    print_typing(state, prefix);
+
+    return TRUE;
+}
+
+/**
+ * step_repeat() - Ask whether the key held is to be sent once more.
+ * @context: the program
+ * @prefix: the step's prefix
+ * @operands: none
+ *
+ * Return: TRUE.
+ */
+static BOOL step_repeat(void *context, const char *prefix, const char *operands)
+{
+    struct Program *state = context;
+
+    (void)operands;
+    logic_print_number(prefix, ".typing.repeat", typing_repeat(&state->typing, state->now) ? 1 : 0);
+    print_typing(state, prefix);
+
+    return TRUE;
+}
+
+/**
  * print_block() - Print the block stored in a step.
  * @state: the program
  * @prefix: the step's prefix
@@ -1383,6 +1500,10 @@ static const struct LogicStep steps[] = {
     {"device", step_device},
     {"key", step_key},
     {"consumer_key", step_consumer_key},
+    {"typed", step_typed},
+    {"hold", step_hold},
+    {"release", step_release},
+    {"repeat", step_repeat},
 };
 
 static const struct LogicProgram logicProgram = {"hid", steps, LOGIC_COUNT_OF(steps), print_state};

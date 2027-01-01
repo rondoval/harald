@@ -12,18 +12,18 @@
  * Service's and served over GATT; the host tells them apart.
  *
  * Keys go to input.device with IND_ADDEVENT, so the system repeats them
- * as it repeats its own keyboard's. An input.device older than V47
- * (before AmigaOS 3.2) does not know that command: there they go with
- * IND_WRITEEVENT, and the program repeats them itself, as the Amiga's
- * keyboard does: the last key held that is no qualifier, after the delay
- * and at the rate of the system's preferences. A key-up that comes late
- * would repeat the key in the meantime: the program runs above the busy
- * programs it could be starved by. A key without an Amiga code is never
- * sent.
+ * as it repeats its own keyboard's. An input.device without that command
+ * (before AmigaOS 3.2) gets them with IND_WRITEEVENT, and what it then
+ * leaves undone, dead keys and the repeat, is done here (hid/typing.h), at
+ * the delay and rate of the system's preferences. Either way a key-up that
+ * comes late would repeat
+ * the key in the meantime: the program runs above the busy programs it
+ * could be starved by. A key without an Amiga code is never sent.
  */
 
 #include <devices/input.h>
 #include <devices/inputevent.h>
+#include <devices/newstyle.h>
 #include <devices/timer.h>
 #include <dos/dos.h>
 #include <exec/memory.h>
@@ -40,6 +40,7 @@
 
 #include "hid/amiga_keys.h"
 #include "hid/host.h"
+#include "hid/typing.h"
 
 #define SERVICE_PRIORITY 10           /* above the programs that fill the screen while a key is down */
 #define MILLISECONDS 1000u            /* in a second; microseconds in a millisecond */
@@ -51,11 +52,13 @@
 #define RAWKEY_WHEEL_LEFT 0x7C        /* tilted left */
 #define RAWKEY_WHEEL_RIGHT 0x7D       /* tilted right */
 #define USAGE_CAPS_LOCK 0x39u         /* Keyboard page: Caps Lock */
-#define INPUT_ADDEVENT_VERSION 47     /* the first input.device that knows IND_ADDEVENT */
+#define ADDEVENT_VERSION 47           /* the oldest input.device that may know IND_ADDEVENT */
 #define REPEAT_DELAY_DEFAULT 500u     /* milliseconds before a key repeats, when the preferences give none */
 #define REPEAT_PERIOD_DEFAULT 50u     /* milliseconds between repeats, when the preferences give none */
 
 static const char version[] __attribute__((used)) = "$VER: HaraldHID " TOOL_VERSION;
+
+_Static_assert(TYPING_WAIT_FOREVER == HID_HOST_WAIT_FOREVER, "wait forever");
 
 /* The host's GATT numbers and results are harald.library's: they pass through unchanged. */
 _Static_assert(HID_HOST_GATT_SERVICES == (ULONG)HARALD_GATT_SERVICES, "HidHostGattKind");
@@ -79,7 +82,7 @@ _Static_assert(sizeof(struct HidHostGattDescriptor) == sizeof(struct HaraldGattD
 
 struct Library *HaraldBase;
 struct Device *TimerBase;
-struct IntuitionBase *IntuitionBase;
+struct IntuitionBase *IntuitionBase; /* open only where the program repeats the keys itself */
 
 /* A service query under way: whose answer a request number will be. */
 struct Query
@@ -95,16 +98,6 @@ struct Mouse
     ULONG        buttons; /* its buttons: bit n - 1 for button n */
 };
 
-/* The program's own key repeat, where input.device does not repeat the keys it is given. */
-struct Repeat
-{
-    struct MsgPort     *port;      /* the timer's reply */
-    struct timerequest *timer;     /* timer.device: the next repeat */
-    UWORD               qualifier; /* the qualifier bits of the key alone */
-    UBYTE               code;      /* the Amiga raw key code repeating, AMIGA_KEY_NONE for none */
-    BOOL                armed;     /* the timer request is under way */
-};
-
 /* Everything the program works with. */
 struct Service
 {
@@ -118,8 +111,8 @@ struct Service
     struct Query        queries[HID_HOST_DEVICES]; /* the service queries under way */
     struct Mouse        mice[HID_HOST_DEVICES];    /* the mouse buttons held */
     UWORD               qualifiers;                /* the qualifier keys and buttons held, over all devices */
-    UWORD               keyCommand;                /* IND_ADDEVENT, or IND_WRITEEVENT where input.device lacks it */
-    struct Repeat       repeat;                    /* the key repeat, with IND_WRITEEVENT */
+    BOOL                addEvent;                  /* input.device has IND_ADDEVENT */
+    struct Typing       typing;                    /* without it: the keys before, and the one that repeats */
     BOOL                capsLock;                  /* Caps Lock is on */
     BOOL                capsPressed;               /* Caps Lock went down: the lock changes once the host has returned */
     BOOL                timerArmed;                /* the timer request is under way */
@@ -157,133 +150,101 @@ static void service_event(struct Service *service, UWORD command, struct InputEv
 }
 
 /**
- * service_raw_key() - Send a raw key going down or up.
+ * service_raw_key() - Send a raw key that never repeats, going down or up.
  * @service: the program
  * @code: the Amiga raw key code
  * @down: down, not up
- * @qualifier: qualifier bits of this event alone
- * @command: IND_ADDEVENT or IND_WRITEEVENT
  */
-static void service_raw_key(struct Service *service, UBYTE code, BOOL down, UWORD qualifier, UWORD command)
+static void service_raw_key(struct Service *service, UBYTE code, BOOL down)
 {
     struct InputEvent event = {0};
 
     event.ie_Class = IECLASS_RAWKEY;
     event.ie_Code = (UWORD)(code | (down ? 0 : IECODE_UP_PREFIX));
-    event.ie_Qualifier = qualifier;
-    service_event(service, command, &event);
+    service_event(service, IND_WRITEEVENT, &event);
 }
 
 /**
- * repeat_times() - The delay before a key repeats and the time between repeats.
- * @delay: where the delay goes
- * @period: where the time between repeats goes
+ * service_key() - Send a key of a keyboard going down or up, or its repeat.
+ * @service: the program
+ * @usage: the key's usage ID, one with an Amiga raw key code
+ * @down: down, not up
+ * @repeat: IEQUALIFIER_REPEAT for a repeat, else 0
  *
- * They are the system's preferences, as Input preferences set them.
+ * An input.device without IND_ADDEVENT is told the keys typed before, as
+ * it does not note them itself.
  */
-static void repeat_times(struct timeval *delay, struct timeval *period)
+static void service_key(struct Service *service, UWORD usage, BOOL down, UWORD repeat)
+{
+    struct InputEvent event = {0};
+    const struct TypedKey *before = service->typing.before;
+    UBYTE code = amiga_key_code(usage);
+    UWORD qualifier = amiga_key_qualifier(usage);
+    BOOL typed = (BOOL)(!service->addEvent && down && !(qualifier & AMIGA_QUALIFIER_HELD));
+
+    event.ie_Class = IECLASS_RAWKEY;
+    event.ie_Code = (UWORD)(code | (down ? 0 : IECODE_UP_PREFIX));
+    event.ie_Qualifier = (UWORD)((qualifier & ~AMIGA_QUALIFIER_HELD) | repeat);
+    if (typed)
+    {
+        event.ie_Prev1DownCode = before[0].code;
+        event.ie_Prev1DownQual = before[0].qualifier;
+        event.ie_Prev2DownCode = before[1].code;
+        event.ie_Prev2DownQual = before[1].qualifier;
+    }
+    service_event(service, service->addEvent ? IND_ADDEVENT : IND_WRITEEVENT, &event);
+    if (typed && repeat == 0)
+    {
+        typing_sent(&service->typing, code, (UBYTE)service->qualifiers);
+    }
+}
+
+/**
+ * preferred_ms() - A time of the preferences in milliseconds.
+ * @time: the time
+ * @otherwise: what to take when it is nothing
+ *
+ * Return: milliseconds.
+ */
+static ULONG preferred_ms(const struct timeval *time, ULONG otherwise)
+{
+    ULONG wanted = time->tv_secs * MILLISECONDS + time->tv_micro / MILLISECONDS;
+
+    return wanted != 0 ? wanted : otherwise;
+}
+
+/**
+ * service_hold() - A key went down or up: where input.device does not repeat it, start or end its repeat here.
+ * @service: the program
+ * @usage: the key's usage ID
+ * @down: down, not up
+ *
+ * The delay and the rate are the system's preferences. Qualifiers do not
+ * repeat, and leave the key that does alone.
+ */
+static void service_hold(struct Service *service, UWORD usage, BOOL down)
 {
     struct Preferences preferences = {0};
 
-    (void)GetPrefs(&preferences, (WORD)sizeof(preferences));
-    *delay = preferences.KeyRptDelay;
-    *period = preferences.KeyRptSpeed;
-    if (delay->tv_secs == 0 && delay->tv_micro == 0)
-    {
-        delay->tv_micro = REPEAT_DELAY_DEFAULT * MILLISECONDS;
-    }
-    if (period->tv_secs == 0 && period->tv_micro == 0)
-    {
-        period->tv_micro = REPEAT_PERIOD_DEFAULT * MILLISECONDS;
-    }
-}
-
-/**
- * repeat_arm() - Ask the timer for the next repeat.
- * @repeat: the repeat, its timer idle
- * @wait: how long from now
- */
-static void repeat_arm(struct Repeat *repeat, const struct timeval *wait)
-{
-    repeat->timer->tr_node.io_Command = TR_ADDREQUEST;
-    repeat->timer->tr_time = *wait;
-    SendIO((struct IORequest *)repeat->timer);
-    repeat->armed = TRUE;
-}
-
-/**
- * repeat_stop() - No key repeats any more.
- * @repeat: the repeat
- */
-static void repeat_stop(struct Repeat *repeat)
-{
-    if (repeat->armed)
-    {
-        AbortIO((struct IORequest *)repeat->timer);
-        (void)WaitIO((struct IORequest *)repeat->timer);
-        repeat->armed = FALSE;
-    }
-    repeat->code = AMIGA_KEY_NONE;
-}
-
-/**
- * repeat_key() - A key went down or up: start or stop its repeat.
- * @service: the program
- * @code: the key's Amiga raw key code
- * @down: down, not up
- * @qualifier: the key's own qualifier bits
- *
- * Only where input.device does not repeat (IND_WRITEEVENT). A key that
- * goes down repeats after the delay, unless it is a qualifier; the key that
- * repeats stops when it goes up, or when another one takes over.
- */
-static void repeat_key(struct Service *service, UBYTE code, BOOL down, UWORD qualifier)
-{
-    struct Repeat *repeat = &service->repeat;
-    struct timeval delay;
-    struct timeval period;
-
-    if (service->keyCommand != IND_WRITEEVENT || repeat->timer == NULL)
+    if (service->addEvent)
     {
         return;
     }
-    if (down && !(qualifier & AMIGA_QUALIFIER_HELD))
+    if (!down)
     {
-        repeat_stop(repeat);
-        repeat->code = code;
-        repeat->qualifier = qualifier;
-        repeat_times(&delay, &period);
-        repeat_arm(repeat, &delay);
+        typing_release(&service->typing, usage);
+        return;
     }
-    else if (!down && code == repeat->code)
-    {
-        repeat_stop(repeat);
-    }
-}
-
-/**
- * repeat_fire() - The repeat's timer is back: the key goes down once more.
- * @service: the program
- */
-static void repeat_fire(struct Service *service)
-{
-    struct Repeat *repeat = &service->repeat;
-    struct timeval delay;
-    struct timeval period;
-
-    if (!repeat->armed || CheckIO((struct IORequest *)repeat->timer) == NULL)
+    if (amiga_key_qualifier(usage) & AMIGA_QUALIFIER_HELD)
     {
         return;
     }
-    (void)WaitIO((struct IORequest *)repeat->timer);
-    repeat->armed = FALSE;
-    if (repeat->code != AMIGA_KEY_NONE)
+    if (IntuitionBase != NULL)
     {
-        service_raw_key(service, repeat->code, TRUE, (UWORD)(repeat->qualifier | IEQUALIFIER_REPEAT),
-                        IND_WRITEEVENT);
-        repeat_times(&delay, &period);
-        repeat_arm(repeat, &period);
+        (void)GetPrefs(&preferences, sizeof(preferences));
     }
+    typing_hold(&service->typing, usage, service_now(), preferred_ms(&preferences.KeyRptDelay, REPEAT_DELAY_DEFAULT),
+                preferred_ms(&preferences.KeyRptSpeed, REPEAT_PERIOD_DEFAULT));
 }
 
 /**
@@ -304,7 +265,7 @@ static void service_caps_lock(struct Service *service)
     {
         service->qualifiers &= (UWORD)~IEQUALIFIER_CAPSLOCK;
     }
-    service_raw_key(service, amiga_key_code(USAGE_CAPS_LOCK), service->capsLock, 0, IND_WRITEEVENT);
+    service_raw_key(service, amiga_key_code(USAGE_CAPS_LOCK), service->capsLock);
     hid_host_leds(service->host, service->capsLock ? HID_HOST_LED_CAPS_LOCK : 0);
 }
 
@@ -321,9 +282,7 @@ static void service_caps_lock(struct Service *service)
 static void op_key(APTR context, ULONG device, UWORD usage, BOOL down)
 {
     struct Service *service = context;
-    UBYTE code = amiga_key_code(usage);
-    UWORD qualifier = amiga_key_qualifier(usage);
-    UWORD held = qualifier & AMIGA_QUALIFIER_HELD;
+    UWORD held = amiga_key_qualifier(usage) & AMIGA_QUALIFIER_HELD;
 
     (void)device;
     if (usage == USAGE_CAPS_LOCK)
@@ -331,7 +290,7 @@ static void op_key(APTR context, ULONG device, UWORD usage, BOOL down)
         service->capsPressed = (BOOL)(service->capsPressed || down);
         return;
     }
-    if (code == AMIGA_KEY_NONE)
+    if (amiga_key_code(usage) == AMIGA_KEY_NONE)
     {
         return;
     }
@@ -343,8 +302,8 @@ static void op_key(APTR context, ULONG device, UWORD usage, BOOL down)
     {
         service->qualifiers &= (UWORD)~held;
     }
-    service_raw_key(service, code, down, qualifier & (UWORD)~AMIGA_QUALIFIER_HELD, service->keyCommand);
-    repeat_key(service, code, down, qualifier);
+    service_key(service, usage, down, 0);
+    service_hold(service, usage, down);
 }
 
 /**
@@ -362,7 +321,7 @@ static void op_consumer(APTR context, ULONG device, UWORD usage, BOOL down)
     (void)device;
     if (code != AMIGA_KEY_NONE)
     {
-        service_raw_key(service, code, down, 0, IND_WRITEEVENT);
+        service_raw_key(service, code, down);
     }
 }
 
@@ -471,8 +430,8 @@ static void service_wheel(struct Service *service, LONG steps, UBYTE first, UBYT
 
     for (LONG step = 0; step < count && step < WHEEL_STEPS_MAX; step++)
     {
-        service_raw_key(service, code, TRUE, 0, IND_WRITEEVENT);
-        service_raw_key(service, code, FALSE, 0, IND_WRITEEVENT);
+        service_raw_key(service, code, TRUE);
+        service_raw_key(service, code, FALSE);
     }
 }
 
@@ -859,12 +818,14 @@ static void service_take(struct Service *service, const struct HaraldEvent *even
 }
 
 /**
- * service_arm() - Ask the timer for the host's next timeout.
+ * service_arm() - Ask the timer for the host's next timeout, or the next repeat of a key when that is sooner.
  * @service: the program
  */
 static void service_arm(struct Service *service)
 {
-    ULONG wait = hid_host_wait(service->host);
+    ULONG host = hid_host_wait(service->host);
+    ULONG repeat = typing_wait(&service->typing, service_now());
+    ULONG wait = host < repeat ? host : repeat;
 
     if (service->timerArmed)
     {
@@ -891,7 +852,6 @@ static void service_loop(struct Service *service)
 {
     ULONG events = 1UL << service->port->mp_SigBit;
     ULONG timer = 1UL << service->replies->mp_SigBit;
-    ULONG repeat = service->repeat.port != NULL ? 1UL << service->repeat.port->mp_SigBit : 0;
 
     while (!service->quit)
     {
@@ -899,16 +859,12 @@ static void service_loop(struct Service *service)
 
         service_arm(service);
 
-        ULONG signals = Wait(events | timer | repeat | SIGBREAKF_CTRL_C);
+        ULONG signals = Wait(events | timer | SIGBREAKF_CTRL_C);
 
         if ((signals & timer) && service->timerArmed && CheckIO((struct IORequest *)service->timer) != NULL)
         {
             (void)WaitIO((struct IORequest *)service->timer);
             service->timerArmed = FALSE;
-        }
-        if (signals & repeat)
-        {
-            repeat_fire(service);
         }
         hid_host_time(service->host, service_now());
         while ((message = GetMsg(service->port)) != NULL)
@@ -920,6 +876,10 @@ static void service_loop(struct Service *service)
         {
             service->capsPressed = FALSE;
             service_caps_lock(service);
+        }
+        if (typing_repeat(&service->typing, service_now()))     /* after the events: a key that went up is none */
+        {
+            service_key(service, service->typing.held, TRUE, IEQUALIFIER_REPEAT);
         }
         service->quit = (BOOL)(service->quit || (signals & SIGBREAKF_CTRL_C));
     }
@@ -971,61 +931,41 @@ static LONG service_serve(struct Service *service)
 }
 
 /**
- * repeat_close() - Give back what repeat_open() took.
- * @repeat: the repeat
- */
-static void repeat_close(struct Repeat *repeat)
-{
-    if (repeat->timer != NULL && repeat->timer->tr_node.io_Device != NULL)
-    {
-        repeat_stop(repeat);
-        CloseDevice((struct IORequest *)repeat->timer);
-    }
-    DeleteIORequest((struct IORequest *)repeat->timer);
-    DeleteMsgPort(repeat->port);
-    CloseLibrary((struct Library *)IntuitionBase);
-}
-
-/**
- * repeat_open() - Take what the key repeat needs: intuition.library for the preferences, a port and a timer.
- * @repeat: the repeat, cleared
+ * service_has_add_event() - Whether input.device knows IND_ADDEVENT.
+ * @input: a request of it, idle
  *
- * Without them keys do not repeat, and nothing else changes; the timer
- * request is left NULL then.
- */
-static void repeat_open(struct Repeat *repeat)
-{
-    repeat->code = AMIGA_KEY_NONE;
-    IntuitionBase = (struct IntuitionBase *)OpenLibrary((STRPTR)"intuition.library", 0);
-    repeat->port = CreateMsgPort();
-    if (IntuitionBase == NULL || repeat->port == NULL)
-    {
-        return;
-    }
-    repeat->timer = (struct timerequest *)CreateIORequest(repeat->port, sizeof(struct timerequest));
-    if (repeat->timer != NULL && OpenDevice((STRPTR)TIMERNAME, UNIT_VBLANK, (struct IORequest *)repeat->timer, 0) != 0)
-    {
-        DeleteIORequest((struct IORequest *)repeat->timer);
-        repeat->timer = NULL;
-    }
-}
-
-/**
- * service_keys() - Choose how keys go to input.device, by its version.
- * @service: the program, input.device open
+ * The device is asked for its commands: a replacement for the 68k, version
+ * 50, has another command under that number, with which a key repeats for
+ * ever. One older than V47 is not asked; it cannot have it.
  *
- * IND_ADDEVENT from V47 on, which the system repeats; IND_WRITEEVENT
- * before, with the program's own repeat.
+ * Return: TRUE when the device lists the command.
  */
-static void service_keys(struct Service *service)
+static BOOL service_has_add_event(struct IOStdReq *input)
 {
-    service->keyCommand = service->input->io_Device->dd_Library.lib_Version >= INPUT_ADDEVENT_VERSION
-                              ? IND_ADDEVENT
-                              : IND_WRITEEVENT;
-    if (service->keyCommand == IND_WRITEEVENT)
+    struct NSDeviceQueryResult result = {0};
+
+    if (input->io_Device->dd_Library.lib_Version < ADDEVENT_VERSION)
     {
-        repeat_open(&service->repeat);
+        return FALSE;
     }
+    input->io_Command = NSCMD_DEVICEQUERY;
+    input->io_Data = &result;
+    input->io_Length = sizeof(result);
+    input->io_Actual = 0;
+    if (DoIO((struct IORequest *)input) != 0 || input->io_Actual < sizeof(result) ||
+        result.nsdqr_SupportedCommands == NULL)
+    {
+        return FALSE;
+    }
+    for (const UWORD *command = result.nsdqr_SupportedCommands; *command != 0; command++)
+    {
+        if (*command == IND_ADDEVENT)
+        {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
 }
 
 /**
@@ -1034,7 +974,6 @@ static void service_keys(struct Service *service)
  */
 static void service_close(struct Service *service)
 {
-    repeat_close(&service->repeat);
     if (service->timerArmed)
     {
         AbortIO((struct IORequest *)service->timer);
@@ -1053,6 +992,7 @@ static void service_close(struct Service *service)
     DeleteMsgPort(service->replies);
     DeleteMsgPort(service->port);
     FreeVec(service->host);
+    CloseLibrary((struct Library *)IntuitionBase);
     CloseLibrary(HaraldBase);
 }
 
@@ -1083,7 +1023,11 @@ static BOOL service_open(struct Service *service)
         service->input->io_Device = NULL;
         return FALSE;
     }
-    service_keys(service);
+    service->addEvent = service_has_add_event(service->input);
+    if (!service->addEvent)
+    {
+        IntuitionBase = (struct IntuitionBase *)OpenLibrary((STRPTR)"intuition.library", 0);
+    }
     if (OpenDevice((STRPTR)TIMERNAME, UNIT_VBLANK, (struct IORequest *)service->timer, 0) != 0)
     {
         return FALSE;

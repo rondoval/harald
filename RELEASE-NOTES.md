@@ -20,6 +20,10 @@
   your SD card may be old ones that leave Bluetooth off. Add `dtparam=krnbt=on` to `config.txt`, or
   update those files.
 
+* **Keyboards work with an `input.device` older than AmigaOS 3.2's,** dead keys and the repeat of a
+  held key included. Before, only Caps Lock and some media keys arrived. Harald is still made for
+  AmigaOS 3.2 and tested there.
+
 # Release notes - Harald 0.1
 
 The first release. Harald is a wireless host stack for AmigaOS 3.2: it works with Bluetooth
