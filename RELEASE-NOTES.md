@@ -5,10 +5,7 @@
 ## Bug fixes
 
 * **`harald start` no longer crashes on an Amiga without Emu68** (a Vampire, say) that has an
-  old `gic400.library` in `LIBS:`: `btuart.device` now loads it only on a Raspberry Pi 4 or
-  CM4.
-* **`btuart.device` takes its interrupt from `interrupt.library`** on an Emu68 that has it, and
-  from `gic400.library`, as before, on every other.
+  old `gic400.library` in `LIBS:`.
 * **Headphones or a speaker that were disconnected play again** when the next program starts to
   play. Before, there was no sound until they connected by themselves or the stack was restarted.
 * **After you forget the headphones or speaker in use,** the next program that plays uses another
