@@ -78,6 +78,12 @@ emu68_logic_program(LogicTransport
     INCLUDES ${PROJECT_SOURCE_DIR}
     OPTIONS ${HARALD_WARNINGS})
 
+# btuart.device's 16550 back end over a model of the UART; uart.c includes the source (transport/btuart/ns16550.c).
+emu68_logic_program(LogicUart
+    SOURCES uart.c
+    INCLUDES ${PROJECT_SOURCE_DIR}
+    OPTIONS ${HARALD_WARNINGS})
+
 # What btuart.device takes from the device tree (transport/btuart/board.c, bcm2712.c). It calls exec and two
 # resources through bases of its own, so there is no native build of it.
 emu68_logic_program(LogicBoard

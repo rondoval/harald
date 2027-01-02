@@ -402,29 +402,26 @@ static ULONG ns16550_cause(struct Uart *uart, ULONG cause, UBYTE *received, ULON
  * @count: set to how many were stored
  *
  * The causes are handled until none is pending, a bounded number of
- * times. Octets left in the FIFO for want of room keep the interrupt
- * asserted.
+ * times. Reading the IIR takes the "transmit FIFO is empty" cause back, so
+ * it is read only when what it says is handled. Octets left in the FIFO
+ * for want of room keep the interrupt asserted.
  *
  * Return: enum UartEvent flags; 0 when the UART had not asked.
  */
 static ULONG ns16550_service(struct Uart *uart, UBYTE *received, ULONG room, ULONG *count)
 {
-    ULONG identity = ns16550_read(uart, NS16550_IIR);
-    ULONG events = UART_EVENT_MINE;
+    ULONG events = 0;
 
     *count = 0;
-    if (identity & NS16550_IIR_NONE)
+    for (ULONG round = 0; round < NS16550_SERVICE_ROUNDS && *count < room; round++)
     {
-        return 0;
-    }
-    for (ULONG round = 0; round < NS16550_SERVICE_ROUNDS && !(identity & NS16550_IIR_NONE); round++)
-    {
-        events |= ns16550_cause(uart, identity & NS16550_IIR_CAUSE, received, room, count);
-        if (*count == room)
+        ULONG identity = ns16550_read(uart, NS16550_IIR);
+
+        if (identity & NS16550_IIR_NONE)
         {
             break;
         }
-        identity = ns16550_read(uart, NS16550_IIR);
+        events |= UART_EVENT_MINE | ns16550_cause(uart, identity & NS16550_IIR_CAUSE, received, room, count);
     }
 
     return events;

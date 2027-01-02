@@ -46,9 +46,6 @@ COMMAND_WRITE_DEFAULT_LINK_POLICY = 5 * 8 + 4
 EVENT_COMMAND_COMPLETE = 0x0E
 EVENT_COMMAND_STATUS = 0x0F
 
-RESET_WAIT = 100                # ms a Broadcom chip is given after Reset (BRINGUP_RESET_WAIT)
-RESET_WAITED = (f"tick={RESET_WAIT}", "auto")   # the steps that let that wait pass and answer what follows
-
 
 class Step:
     """The state LogicCore printed after one step."""

@@ -33,6 +33,9 @@
 #define BROADCOM_HEX_BITS 4u          /* and the bits one stands for */
 #define OCTET_BITS 8u                 /* bits in an octet */
 
+/* What the transport must do before the line's speed is changed. */
+#define BROADCOM_LINE_NEEDED (CORE_LINE_BAUD | CORE_LINE_POWER)
+
 /* Vendor commands. */
 enum BroadcomOpcode : UWORD
 {
@@ -118,14 +121,17 @@ static BOOL broadcom_matches(const struct Core *core)
  * broadcom_baud() - The line speed to run the controller at.
  * @core: the core
  *
+ * Only switching the chip off brings back one that was left at a high
+ * speed: without a power line it stays at the speed it starts at.
+ *
  * Return: the board's fastest speed, capped at what the chip does on its
- * power-up clock; 0 when the transport has no speed to change.
+ * power-up clock; 0 when the speed is not to be changed.
  */
 static ULONG broadcom_baud(const struct Core *core)
 {
     const struct CoreIdentity *identity = &core->adapter.identity;
 
-    if (!(identity->line & CORE_LINE_BAUD) || identity->maxBaud <= CORE_LINE_DEFAULT_BAUD)
+    if ((identity->line & BROADCOM_LINE_NEEDED) != BROADCOM_LINE_NEEDED || identity->maxBaud <= CORE_LINE_DEFAULT_BAUD)
     {
         return 0;
     }
@@ -301,7 +307,7 @@ static void broadcom_baud_done(struct Core *core, APTR context, const struct Com
  * @core: the core
  * @next: what follows
  *
- * Where the transport has no speed to change, @next runs at once.
+ * Where the speed is not to be changed, @next runs at once.
  */
 static void broadcom_speed_up(struct Core *core, BroadcomNext next)
 {

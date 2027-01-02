@@ -21,8 +21,8 @@ fail without it.
 
 | Tier | What | Where |
 |---|---|---|
-| logic | The core's own sources with a scripted controller behind them, and the HID host's with a scripted platform around them. Every test runs twice: the m68k build under vamos (the gate) and a native build with the host's sanitizers. LogicBoard has the m68k build alone | `logic/` |
-| gates | A kernel-doc comment on every function, the complexity limit, a test for every item of the core's and the HID host's interfaces, and no peripheral's address in the source | `gates/` |
+| logic | The core's own sources with a scripted controller behind them, and the HID host's with a scripted platform around them. Every test runs twice: the m68k build under vamos (the gate) and a native build with the host's sanitizers. LogicBoard and LogicUart have the m68k build alone | `logic/` |
+| gates | A kernel-doc comment on every function, the complexity limit, a test for every item of the interfaces that `gates/test_gates.py` lists, and no peripheral's address in the source | `gates/` |
 
 A hardware tier is not written yet. Its first rig is: `rig/HciTest.c` (built as
 `build/tests/rig/HciTest`, never installed) opens a transport unit as a stack would, sends Reset
@@ -89,6 +89,10 @@ scripts that take a sink to a stream and to its volume.
 harness serves the tree. The CM4's, a Pi 3's and a Pi 5's, each in today's form and as an Emu68
 that follows the device tree contract gives it, are emu68-common's; `trees/` holds our own, each
 the CM4's or the Pi 5's with one thing changed. `test_board.py` has the `board` fixture and the expected values.
+
+`logic/uart.c` is LogicUart: `btuart.device`'s back end for the 16550 (`transport/btuart/ns16550.c`) over
+a model of that UART. `test_uart.py` has the `uart` fixture. The back end for the PL011 (`pl011.c`) has no
+such test: it is tried on hardware only.
 
 - `logic/conftest.py` has the `core` fixture: `core(*steps)` returns the state after each step.
   `{dir}` in a step stands for the test's own drawer (`core.dir`), for the files a step names.

@@ -123,8 +123,9 @@ static BPTR DevExpunge(struct BtuartBase *base asm("a6"))
 
     BPTR segList = base->segList;
 
-    hcit_registry_remove(SysBase, deviceName, BTUART_UNIT);
+    /* Out of Exec's list first: the registry's semaphore may wait, and that lets other tasks run */
     Remove(&base->device.dd_Library.lib_Node);
+    hcit_registry_remove(SysBase, deviceName, BTUART_UNIT);
     device_free(base);
 
     return segList;

@@ -707,12 +707,12 @@ void bringup_start(struct Core *core)
  */
 void bringup_setup_done(struct Core *core, UBYTE result)
 {
-    core_post(core, CORE_EVENT_FIRMWARE_DONE, 0, 0);
     if (result == SETUP_FAILED)
     {
         core_controller_failed(core);
         return;
     }
+    core_post(core, CORE_EVENT_FIRMWARE_DONE, 0, 0);
     if (result == SETUP_NOTHING)
     {
         core->bringup.step++;
