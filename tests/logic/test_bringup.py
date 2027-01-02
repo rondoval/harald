@@ -7,7 +7,8 @@ from support import (BRINGUP, COMMAND_WRITE_DEFAULT_LINK_POLICY, FEATURE_BREDR_N
                      FEATURE_EXTENDED_FEATURES, FEATURE_EXTENDED_INQUIRY, FEATURE_INQUIRY_RSSI, FEATURE_ROLE_SWITCH,
                      FEATURE_SNIFF, READ_BD_ADDR, READ_BUFFER_SIZE, READ_LOCAL_EXTENDED_FEATURES,
                      READ_LOCAL_SUPPORTED_COMMANDS, READ_LOCAL_SUPPORTED_FEATURES, READ_LOCAL_VERSION_INFORMATION,
-                     RESET, SET_EVENT_MASK, WRITE_CLASS_OF_DEVICE, WRITE_CONNECTION_ACCEPT_TIMEOUT,
+                     RESET, RESET_WAIT, RESET_WAITED, SET_EVENT_MASK, WRITE_CLASS_OF_DEVICE,
+                     WRITE_CONNECTION_ACCEPT_TIMEOUT,
                      WRITE_DEFAULT_LINK_POLICY_SETTINGS, WRITE_EXTENDED_INQUIRY_RESPONSE, WRITE_INQUIRY_MODE,
                      WRITE_LOCAL_NAME, WRITE_SCAN_ENABLE, Controller, bits, command, events, opcodes, packet)
 
@@ -32,8 +33,8 @@ def sent(steps, opcode):
                         "HCI_WRITE_LOCAL_NAME", "HCI_WRITE_CLASS_OF_DEVICE", "HCI_WRITE_EXTENDED_INQUIRY_RESPONSE",
                         "HCI_WRITE_SCAN_ENABLE"])
 def test_a_controller_that_needs_no_setup_is_brought_up_one_command_at_a_time(core):
-    steps = core(*Controller().answers(), "start", "auto")
-    start, auto = steps[-2:]
+    steps = core(*Controller().answers(), "start", "auto", *RESET_WAITED)
+    start, auto = steps[-4], steps[-1]
     assert start.opcodes == [RESET] and start["unanswered"] == "1"
     assert start.events == ["state=starting"]
     assert opcodes(steps) == BRINGUP
@@ -131,7 +132,7 @@ def test_the_link_policy_is_written_only_when_the_command_is_supported(core):
 def test_a_fatal_command_that_fails_starts_the_bring_up_again_and_the_third_failure_gives_up(core, opcode):
     controller = Controller()
     controller.failing = {opcode: 0x1F}
-    steps = core(*controller.running())
+    steps = core(*controller.running(), *RESET_WAITED * (ATTEMPTS - 1))
     found = opcodes(steps)
     assert found.count(RESET) == ATTEMPTS and found.count(opcode) == ATTEMPTS
     assert found[-1] == opcode                      # nothing is sent after the last failure
@@ -157,7 +158,7 @@ def test_an_optional_command_that_fails_is_passed_over(core, opcode):
 def test_a_controller_without_br_edr_is_not_brought_up(core):
     controller = Controller()
     controller.features = bits(FEATURE_BREDR_NOT_SUPPORTED)
-    assert core(*controller.running())[-1].state == "failed"
+    assert core(*controller.running(), *RESET_WAITED * (ATTEMPTS - 1))[-1].state == "failed"
 
 
 @pytest.mark.parametrize("field", ["acl_length", "acl_packets"])
@@ -165,7 +166,7 @@ def test_a_controller_without_br_edr_is_not_brought_up(core):
 def test_a_controller_with_no_room_for_data_is_not_brought_up(core, field):
     controller = Controller()
     setattr(controller, field, 0)
-    assert core(*controller.running())[-1].state == "failed"
+    assert core(*controller.running(), *RESET_WAITED * (ATTEMPTS - 1))[-1].state == "failed"
 
 
 @pytest.mark.covers("HCI_READ_BD_ADDR", "core_info")
@@ -180,7 +181,8 @@ def test_a_controller_without_an_address_runs_but_is_marked(core):
 def test_a_return_shorter_than_the_command_s_is_a_failure(core):
     controller = Controller()
     answers = [step for step in controller.answers() if not step.startswith("reply=1001:")]
-    steps = core(*answers, "reply=1001:" + controller.version()[:-1].hex(), "start", "auto")
+    steps = core(*answers, "reply=1001:" + controller.version()[:-1].hex(), "start", "auto",
+                 *RESET_WAITED * ATTEMPTS)
     assert steps[-1].state == "failed"
 
 
@@ -188,14 +190,30 @@ def test_a_return_shorter_than_the_command_s_is_a_failure(core):
 def test_a_command_the_controller_does_not_answer_times_out_and_the_bring_up_starts_again(core):
     controller = Controller()
     answers = [step for step in controller.answers() if not step.startswith("reply=1003:")]
-    steps = core(*answers, "silent=1003", "start", "auto",
-                 f"tick={BRINGUP_TIMEOUT - 1}", "tick=1", "auto", f"tick={BRINGUP_TIMEOUT}", "auto",
-                 f"tick={BRINGUP_TIMEOUT}")
-    waiting, early, late = steps[-7], steps[-6], steps[-5]
+    steps = core(*answers, "silent=1003", "start", "auto", *RESET_WAITED,
+                 f"tick={BRINGUP_TIMEOUT - 1}", "tick=1", "auto", *RESET_WAITED, f"tick={BRINGUP_TIMEOUT}", "auto",
+                 *RESET_WAITED, f"tick={BRINGUP_TIMEOUT}")
+    waiting, early, late = steps[-11], steps[-10], steps[-9]
     assert waiting["wait"] == str(BRINGUP_TIMEOUT) and waiting.state == "starting"
     assert early.opcodes == [] and early["wait"] == "1"
     assert late.opcodes == [RESET]                                  # the second attempt
     assert steps[-1].state == "failed" and opcodes(steps).count(RESET) == ATTEMPTS
+
+
+@pytest.mark.covers("core_run", "core_wait", "HCI_RESET")
+def test_after_reset_the_bring_up_waits_before_its_next_command(core):
+    steps = core(*Controller().answers(), "start", "auto", f"tick={RESET_WAIT - 1}", "tick=1")
+    answered, early, late = steps[-3:]
+    assert answered.sent == [] and answered["wait"] == str(RESET_WAIT)
+    assert early.sent == [] and early["wait"] == "1"
+    assert late.opcodes == [READ_LOCAL_VERSION_INFORMATION]
+
+
+@pytest.mark.covers("core_stop")
+def test_a_stop_during_the_wait_after_reset_sends_nothing_when_the_wait_would_have_ended(core):
+    steps = core(*Controller().answers(), "start", "auto", "silent=0c03", "stop", f"tick={RESET_WAIT}")
+    assert steps[-2].opcodes == [RESET] and steps[-2].state == "stopping"
+    assert steps[-1].sent == []
 
 
 @pytest.mark.covers("core_start")

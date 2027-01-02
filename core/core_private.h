@@ -125,6 +125,7 @@ struct RealtekSetup
 struct Bringup
 {
     const struct SetupModule *module;    /* the setup module chosen, NULL when none */
+    struct Timer              timer;     /* the wait after Reset */
     UBYTE                     step;      /* the step that runs */
     UBYTE                     attempts;  /* bring-ups that failed in a row */
     BOOL                      setupDone; /* firmware was loaded in this bring-up: do not run the module again */

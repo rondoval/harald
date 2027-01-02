@@ -6,7 +6,8 @@ import struct
 
 import pytest
 
-from support import (BRINGUP, READ_LOCAL_VERSION_INFORMATION, RESET, Controller, command, events, opcodes, packet)
+from support import (BRINGUP, READ_LOCAL_VERSION_INFORMATION, RESET, RESET_WAITED, Controller, command, events, opcodes,
+                     packet)
 
 pytestmark = pytest.mark.logic
 
@@ -101,7 +102,7 @@ def downloads(steps) -> list[dict[str, str]]:
 def load(core, firmware_file: bytes | None, config: bytes | None, controller: Realtek | None = None):
     """Bring a Realtek controller up, giving it the files it asks for."""
     controller = controller or Realtek()
-    script = [IDENTITY, *controller.answers(), "start", "auto"]
+    script = [IDENTITY, *controller.answers(), "start", "auto", *RESET_WAITED]
     for name, content in (("fw", firmware_file), ("config", config)):
         if content is None:
             script.append("fw=none")
@@ -109,6 +110,7 @@ def load(core, firmware_file: bytes | None, config: bytes | None, controller: Re
             (core.dir / name).write_bytes(content)
             script.append(f"fw={{dir}}{name}")
         script.append("auto")
+    script.extend(RESET_WAITED)                 # the Reset after a download, if there was one
     return core(*script)
 
 
@@ -116,10 +118,11 @@ def load(core, firmware_file: bytes | None, config: bytes | None, controller: Re
 def test_the_patch_and_the_config_are_downloaded_and_the_controller_is_brought_up_again(core):
     data, config = patch(700), bytes(range(40))
     steps = load(core, firmware({ROM_VERSION + 1: data}), config)
-    ask_firmware, give_firmware, _, give_config, rest = steps[-5:]
+    ask_firmware, give_firmware, _, give_config = steps[-7:-3]
+    rest = steps[-3:]
 
     # Reset and the version, then the module: the ROM version, the security key ID, the firmware file
-    assert opcodes(steps[:-4]) == [RESET, READ_LOCAL_VERSION_INFORMATION, READ_ROM_VERSION, READ_REGISTER]
+    assert opcodes(steps[:-6]) == [RESET, READ_LOCAL_VERSION_INFORMATION, READ_ROM_VERSION, READ_REGISTER]
     assert ask_firmware.sent[-1] == packet(command(READ_REGISTER, bytes.fromhex("10a4ad00b0")))
     assert ask_firmware.events == ["firmware=rtl8761bu_fw.bin"]
     assert give_firmware.events == ["firmware=rtl8761bu_config.bin"] and give_firmware.sent == []
@@ -127,16 +130,16 @@ def test_the_patch_and_the_config_are_downloaded_and_the_controller_is_brought_u
     assert downloads(steps) == fragments(image(data, config))
 
     # after the last fragment everything starts again from Reset, and the module does not run twice
-    after = rest.opcodes[len(fragments(image(data, config))) - 1:]
+    after = opcodes(rest)[len(fragments(image(data, config))) - 1:]
     assert after == BRINGUP
-    assert rest.events == ["firmware_done", "state=running"]
-    assert rest.state == "running" and rest["degraded"] == "0"
+    assert events(rest) == ["firmware_done", "state=running"]
+    assert rest[-1].state == "running" and rest[-1]["degraded"] == "0"
 
 
 @pytest.mark.covers("core_info")
 def test_a_loaded_controller_reports_the_firmware_s_numbers_and_its_setup_module(core):
     steps = load(core, firmware({ROM_VERSION + 1: patch(300)}), None)
-    info = core(IDENTITY, *Realtek().answers(), "start", "auto", "info")[-1].group("info")
+    info = core(IDENTITY, *Realtek().answers(), "start", "auto", *RESET_WAITED, "info")[-1].group("info")
     assert info["setup"] == "Realtek" and info["hci_revision"] == str(0x000B)   # still on its ROM
     assert steps[-1].state == "running"
 
@@ -180,7 +183,7 @@ def test_the_patch_for_the_chip_s_rom_version_is_the_one_chosen(core):
 @pytest.mark.covers("CORE_EVENT_FIRMWARE_DONE", "core_firmware")
 def test_without_the_firmware_file_the_controller_runs_its_rom_code_and_is_marked(core):
     controller = Realtek()
-    steps = core(IDENTITY, *controller.answers(), "start", "auto", "fw=none", "auto")
+    steps = core(IDENTITY, *controller.answers(), "start", "auto", *RESET_WAITED, "fw=none", "auto")
     assert downloads(steps) == []
     assert events(steps) == ["state=starting", "firmware=rtl8761bu_fw.bin", "firmware_done", "state=running"]
     assert steps[-1].state == "running" and steps[-1]["degraded"] == "1"
@@ -208,7 +211,7 @@ def unfit_files() -> dict[str, bytes]:
 @pytest.mark.covers("core_firmware")
 def test_a_firmware_file_that_does_not_fit_leaves_the_controller_on_its_rom_code(core, name):
     (core.dir / "fw").write_bytes(unfit_files()[name])
-    steps = core(IDENTITY, *Realtek().answers(), "start", "auto", "fw={dir}fw", "auto")
+    steps = core(IDENTITY, *Realtek().answers(), "start", "auto", *RESET_WAITED, "fw={dir}fw", "auto")
     assert downloads(steps) == []
     assert steps[-1].state == "running" and steps[-1]["degraded"] == "1"
     assert events(steps)[-2:] == ["firmware_done", "state=running"]
@@ -225,8 +228,9 @@ def test_a_controller_that_already_runs_a_patch_is_told_to_drop_it_and_is_then_l
               [step for step in Realtek().answers() if step.startswith("reply=1001:")]
     data = patch(260)
     (core.dir / "fw").write_bytes(firmware({ROM_VERSION + 1: data}))
-    steps = core(IDENTITY, *answers, "start", "auto", "tick=199", "tick=1", "auto", "fw={dir}fw", "fw=none", "auto")
-    dropped, early, late = steps[-7], steps[-6], steps[-5]
+    steps = core(IDENTITY, *answers, "start", "auto", *RESET_WAITED, "tick=199", "tick=1", "auto", *RESET_WAITED,
+                 "fw={dir}fw", "fw=none", "auto", *RESET_WAITED)
+    dropped, early, late = steps[-11], steps[-10], steps[-9]
     assert dropped.sent[-1] == packet(command(DROP_FIRMWARE)) and dropped["unanswered"] == "0"
     assert dropped["wait"] == "200"
     assert early.sent == []
@@ -241,7 +245,7 @@ def test_numbers_that_are_still_unknown_after_the_drop_mean_a_chip_to_use_as_it_
     controller = Realtek()
     controller.rom = controller.loaded                              # it never reports a ROM's numbers
     controller.loaded()
-    steps = core(IDENTITY, *controller.answers(), "start", "auto", "tick=200", "auto")
+    steps = core(IDENTITY, *controller.answers(), "start", "auto", *RESET_WAITED, "tick=200", "auto", *RESET_WAITED)
     assert opcodes(steps).count(DROP_FIRMWARE) == 1 and opcodes(steps).count(RESET) == 2
     assert "firmware=" not in " ".join(events(steps))
     assert steps[-1].state == "running" and steps[-1]["degraded"] == "0"
@@ -253,7 +257,7 @@ def test_a_chip_with_a_security_key_is_given_no_config_file(core):
     controller.key_id = 1
     data = patch(500)
     (core.dir / "fw").write_bytes(firmware({ROM_VERSION + 1: data}))
-    steps = core(IDENTITY, *controller.answers(), "start", "auto", "fw={dir}fw", "auto")
+    steps = core(IDENTITY, *controller.answers(), "start", "auto", *RESET_WAITED, "fw={dir}fw", "auto", *RESET_WAITED)
     assert [event for event in events(steps) if event.startswith("firmware=")] == ["firmware=rtl8761bu_fw.bin"]
     assert downloads(steps) == fragments(image(data))
     assert steps[-1].state == "running"
@@ -263,7 +267,7 @@ def test_a_chip_with_a_security_key_is_given_no_config_file(core):
 def test_a_chip_whose_rom_version_cannot_be_read_stays_on_its_rom_code(core):
     controller = Realtek()
     answers = [step for step in controller.answers() if not step.startswith("reply=fc6d")]
-    steps = core(IDENTITY, *answers, "reply=fc6d:01", "start", "auto")
+    steps = core(IDENTITY, *answers, "reply=fc6d:01", "start", "auto", *RESET_WAITED)
     assert "firmware=" not in " ".join(events(steps))
     assert steps[-1].state == "running" and steps[-1]["degraded"] == "1"
 
@@ -274,8 +278,8 @@ def test_a_download_the_controller_refuses_starts_the_bring_up_again_and_is_give
     # the chip keeps reporting its ROM's numbers: nothing was loaded
     answers = [step for step in controller.answers()[:-1] if step != "echo=fc20"]
     (core.dir / "fw").write_bytes(firmware({ROM_VERSION + 1: patch(300)}))
-    attempt = ["fw={dir}fw", "fw=none", "auto"]
-    steps = core(IDENTITY, *answers, "reply=fc20:1f00", "start", "auto", *attempt * ATTEMPTS)
+    attempt = ["fw={dir}fw", "fw=none", "auto", *RESET_WAITED]
+    steps = core(IDENTITY, *answers, "reply=fc20:1f00", "start", "auto", *RESET_WAITED, *attempt * ATTEMPTS)
     assert opcodes(steps).count(RESET) == ATTEMPTS and len(downloads(steps)) == ATTEMPTS
     assert events(steps).count("firmware_done") == ATTEMPTS
     assert steps[-1].state == "failed"
@@ -286,14 +290,15 @@ def test_a_download_answer_of_the_wrong_length_is_a_failure(core):
     controller = Realtek()
     answers = [step for step in controller.answers() if step != "echo=fc20"]
     (core.dir / "fw").write_bytes(firmware({ROM_VERSION + 1: patch(300)}))
-    steps = core(IDENTITY, *answers, "reply=fc20:00", "start", "auto", "fw={dir}fw", "fw=none", "auto")
-    assert steps[-1].opcodes[:2] == [RESET, READ_LOCAL_VERSION_INFORMATION]
+    steps = core(IDENTITY, *answers, "reply=fc20:00", "start", "auto", *RESET_WAITED, "fw={dir}fw", "fw=none", "auto",
+                 *RESET_WAITED)
+    assert opcodes(steps[-3:])[:2] == [RESET, READ_LOCAL_VERSION_INFORMATION]
     assert len(downloads(steps)) == 1
 
 
 @pytest.mark.covers("core_firmware_name")
 def test_a_controller_with_realtek_s_company_identifier_is_recognised_without_the_usb_identity(core):
-    steps = core(*Realtek().answers(), "start", "auto")
+    steps = core(*Realtek().answers(), "start", "auto", *RESET_WAITED)
     assert steps[-1].events == ["firmware=rtl8761bu_fw.bin"]
 
 
@@ -308,7 +313,7 @@ def test_the_usb_vendor_alone_selects_the_module_and_the_chip_names_the_files(co
 
     controller.rom = rom
     rom()
-    steps = core(IDENTITY, *controller.answers(), "start", "auto")
+    steps = core(IDENTITY, *controller.answers(), "start", "auto", *RESET_WAITED)
     assert steps[-1].events == ["firmware=rtl8761cu_fw.bin"]
 
 
@@ -337,5 +342,6 @@ def test_a_file_nobody_asked_for_is_ignored(core):
 @pytest.mark.covers("core_firmware")
 def test_a_second_file_given_when_one_was_asked_for_is_ignored(core):
     (core.dir / "fw").write_bytes(firmware({ROM_VERSION + 1: patch(300)}))
-    steps = core(IDENTITY, *Realtek().answers(), "start", "auto", "fw=none", "fw={dir}fw", "fw={dir}fw", "auto")
+    steps = core(IDENTITY, *Realtek().answers(), "start", "auto", *RESET_WAITED, "fw=none", "fw={dir}fw", "fw={dir}fw",
+                 "auto")
     assert downloads(steps) == [] and steps[-1].state == "running" and steps[-1]["degraded"] == "1"

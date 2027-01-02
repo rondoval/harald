@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /*
  * uart.h - what the device needs of a UART: the boundary between the unit
- * (unit.c) and the back end for one kind of UART (pl011.c).
+ * (unit.c) and the back end for one kind of UART (pl011.c, ns16550.c).
  *
  * Sending is "take this buffer and say when it is out", not "fill the
  * FIFO": a back end may move the octets itself from its interrupt, or hand
@@ -57,8 +57,9 @@ struct UartOps
      * interrupt was somebody else's. */
     ULONG (*service)(struct Uart *uart, UBYTE *received, ULONG room, ULONG *count);
 
-    /* Whether everything given to send() has left the line. */
-    BOOL (*idle)(const struct Uart *uart);
+    /* Whether everything given to send() has left the line. Reading the
+     * UART's state may change it (a 16550's line errors): not const. */
+    BOOL (*idle)(struct Uart *uart);
 
     /* Stop the UART: no interrupts, nothing sent or received. */
     void (*stop)(struct Uart *uart);
@@ -72,10 +73,12 @@ struct Uart
     ULONG                 clock;     /* the clock its speed is divided from, in Hz */
     const UBYTE          *sending;   /* what is left of the buffer being sent */
     ULONG                 left;      /* how many octets that is */
+    ULONG                 status;    /* line errors read but not yet given to an octet (16550) */
     UWORD                 flags;     /* enum UartLineFlag, as line() was told */
     BOOL                  held;      /* the far end is kept from sending */
 };
 
 extern const struct UartOps uartPl011;
+extern const struct UartOps uartNs16550;
 
 #endif /* BTUART_UART_H */

@@ -17,7 +17,7 @@ from sdpserversupport import (ADVANCED_AUDIO, ALL, ATTRIBUTE_RESPONSE, AUDIO_REC
                               error_code, id_list, lists, opened, pairs, pattern, published, publishing, roomy,
                               search_attribute_request, search_parts, search_request, serving, split)
 from support import (DISCONNECTION_REQUEST, DISCONNECTION_RESPONSE, FEATURE_SIMPLE_PAIRING, FIRST_CID, HANDLE,
-                     OTHER_HANDLE, PEER_CID, SDP_BOOLEAN, SDP_NIL, SDP_PSM, SDP_SEQUENCE, SDP_TEXT,
+                     OTHER_HANDLE, PEER_CID, RESET_WAITED, SDP_BOOLEAN, SDP_NIL, SDP_PSM, SDP_SEQUENCE, SDP_TEXT,
                      SDP_UNSIGNED, SDP_UUID, Controller, alt, attributes, bits, boolean, connection_complete,
                      data_rx, element, hardware_error, linked, nil, remote_features, s16, s8, sdp_pdu,
                      secure_controller, seq, sig_configuration_request, sig_connection_request,
@@ -74,7 +74,7 @@ def test_records_take_the_lowest_free_numbers_from_0(core):
 @pytest.mark.covers("core_sdp_publish")
 def test_a_record_is_refused_while_the_controller_is_not_running(core):
     script = [*publishing(AUDIO_RECORD), *Controller().answers(), "start", *publishing(AUDIO_RECORD), "auto",
-              *publishing(AUDIO_RECORD), "stop", *publishing(AUDIO_RECORD)]
+              *RESET_WAITED, *publishing(AUDIO_RECORD), "stop", *publishing(AUDIO_RECORD)]
     steps = core(*script)
     results = [step["result"] for step, line in zip(steps, script) if line.startswith("publish=")]
     assert results == [NOT_RUNNING, NOT_RUNNING, "0", NOT_RUNNING]
@@ -167,7 +167,8 @@ def test_a_record_is_withdrawn_once(core):
 @pytest.mark.covers("core_sdp_publish", "core_sdp_withdraw")
 def test_a_controller_brought_up_again_has_no_records_until_they_are_published_again(core):
     again = [f"connect={DEVICE}", "auto", connection_complete(DEVICE, HANDLE), "auto", remote_features(HANDLE)]
-    script = linked(*publishing(AUDIO_RECORD, SERIAL_RECORD), hardware_error(), "auto", "withdraw=0", *again,
+    script = linked(*publishing(AUDIO_RECORD, SERIAL_RECORD), hardware_error(), "auto", *RESET_WAITED, "withdraw=0",
+                    *again,
                     *opened(), controller=roomy())
     talk = Conversation(core, script)
     found, _ = talk.handles(pattern(PUBLIC_BROWSE_ROOT))

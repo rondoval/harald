@@ -8,7 +8,8 @@
  *   stream.c   the packet stream: the interrupt, and what it shares with requests
  *   request.c  the commands: what BeginIO() and AbortIO() do with a request
  *   board.c    what the device tree says about the controller
- *   pl011.c    the UART back end (uart.h is its boundary)
+ *   pl011.c    the UART back ends (uart.h is their boundary): the PL011 of the
+ *   ns16550.c  Pi 4 and CM4, the 16550 of the Pi 5, CM5 and Pi 500
  *   h4.c       the line's framing; ring.c  the rings of whole packets
  *
  * The device has no task. The interrupt moves octets between the UART and

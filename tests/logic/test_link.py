@@ -5,7 +5,7 @@ import struct
 
 import pytest
 
-from support import (HANDLE, complete, linked,
+from support import (HANDLE, RESET_WAITED, complete, linked,
                      ACCEPT_CONNECTION_REQUEST, CREATE_CONNECTION, DISCONNECT, REJECT_CONNECTION_REQUEST,
                      DATA_COMPLETE_NAME, Controller, address, command, connection_complete, connection_request,
                      disconnection_complete, eir_field, events, extended_inquiry_result, hardware_error,
@@ -346,8 +346,9 @@ def test_core_link_knows_8_slots_and_no_more(core):
 @pytest.mark.covers("CORE_EVENT_LINK_DOWN", "HCI_EVENT_HARDWARE_ERROR", "core_connect")
 def test_a_controller_reset_reports_every_link_down_and_frees_the_slots(core):
     steps = core(*up(f"connect={A}", f"connect={B}", "auto", connection_complete(A, HANDLE), connection_request(C),
-                     "auto", hardware_error(), "link=0", "link=1", "link=2", "auto", f"connect={C}"))
-    reset, (first, second, third) = steps[-6], steps[-5:-2]
+                     "auto", hardware_error(), "link=0", "link=1", "link=2", "auto",
+                     *RESET_WAITED, f"connect={C}"))
+    reset, (first, second, third) = steps[-8], steps[-7:-4]
     assert reset.events == [f"link_down=0,{UNSPECIFIED}", f"link_down=1,{UNSPECIFIED}", f"link_down=2,{UNSPECIFIED}",
                             "state=starting"]
     assert [link(step)["state"] for step in (first, second, third)] == ["free"] * 3
