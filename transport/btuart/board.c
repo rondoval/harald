@@ -20,14 +20,13 @@
  * A pin group names its pins, what they are switched to and their pull
  * resistors ("brcm,pins", "brcm,function", "brcm,pull"). On the Raspberry
  * Pi 4 and the Compute Module 4 the power line is one of the firmware's
- * GPIO expander, reached through mailbox.resource, and the UART's clock is
- * asked of the firmware too.
+ * GPIO expander, reached through mailbox.resource, and the firmware is
+ * asked for the UART's clock too.
  *
- * On the BCM2712 boards (Raspberry Pi 5, CM5, Pi 500) everything is in the
- * tree: the UART's "clock-frequency", a power line on the SoC's own GPIO
- * block, pin groups in the generic pin configuration. Their registers are
- * reached through Emu68's windows; bcm2712.c knows them. mailbox.resource
- * is opened only where the tree points to the firmware.
+ * On the Raspberry Pi 5, CM5 and Pi 500 (BCM2712) the tree has the clock
+ * ("clock-frequency" of the UART), the power line is one of the chip's own
+ * GPIO block, and the pin groups have another form: bcm2712.c knows the two
+ * parts. mailbox.resource is opened only where the firmware is needed.
  *
  * The tree also says what a driver may take. A node whose "status" is there
  * and not "okay" is switched off, or Emu68 keeps it ("reserved"); the pins
@@ -61,26 +60,6 @@
 #define BOARD_POWER_CELLS 2u                 /* what the expander takes in shutdown-gpios: line, flags */
 #define BOARD_FUNCTION_MAX 7u                /* the highest value of a pin's function field */
 #define BOARD_PIN_MAX 57u                    /* the highest pin of the pin controller */
-
-static BOOL board_pin_group(APTR DeviceTreeBase, APTR group, struct Board *board);
-static void board_pin_set_bcm2711(const struct Board *board, const struct BoardPin *pin);
-static void board_pin_set_bcm2835(const struct Board *board, const struct BoardPin *pin);
-
-/* A kind of pin controller: how its pin groups read, and how a pin is switched. */
-struct BoardPinController
-{
-    const char *compatible;                                              /* the "compatible" string it has */
-    BOOL (*group)(APTR DeviceTreeBase, APTR group, struct Board *board); /* take a pin group's pins; FALSE: taken */
-    void (*set)(const struct Board *board, const struct BoardPin *pin);  /* switch one pin */
-};
-
-/* The kinds the device knows. */
-static const struct BoardPinController pinControllers[] = {
-    {"brcm,bcm2711-gpio", board_pin_group, board_pin_set_bcm2711},   /* Raspberry Pi 4, CM4 */
-    {"brcm,bcm2835-gpio", board_pin_group, board_pin_set_bcm2835},   /* Raspberry Pi 3 and older */
-    {BCM2712_PIN_CONTROLLER_C0, bcm2712_pin_group, bcm2712_pin_set}, /* Raspberry Pi 5, CM5, Pi 500 */
-    {BCM2712_PIN_CONTROLLER_D0, bcm2712_pin_group, bcm2712_pin_set}, /* the same, named D0 */
-};
 
 /* A pin's pull resistor, as "brcm,pull" counts. */
 enum BoardTreePull : ULONG
@@ -142,12 +121,13 @@ static BOOL board_uart(APTR DeviceTreeBase, APTR uart, struct Board *board)
  * @bluetooth: the controller's node
  * @board: where the line goes
  *
- * "shutdown-gpios" names the GPIO controller, the line and
- * its flags. The firmware's expander (the Pi 4) is driven through
- * mailbox.resource, which board_find() then opens; the BCM2712's GPIO
- * block directly.
+ * "shutdown-gpios" names the GPIO controller, the line and its flags. Two
+ * kinds are driven: the firmware's expander, through mailbox.resource, and
+ * the BCM2712's GPIO block. With any other the board has no power line.
+ *
+ * Return: FALSE when a driver may not take the line or its controller.
  */
-static void board_power_line(APTR DeviceTreeBase, APTR bluetooth, struct Board *board)
+static BOOL board_power_line(APTR DeviceTreeBase, APTR bluetooth, struct Board *board)
 {
     struct dt_reference line;
 
@@ -155,20 +135,31 @@ static void board_power_line(APTR DeviceTreeBase, APTR bluetooth, struct Board *
     if (!CDT_GetReference(DeviceTreeBase, bluetooth, "shutdown-gpios", "#gpio-cells", 0, &line) ||
         line.cells < BOARD_POWER_CELLS)
     {
-        return;
+        return TRUE;
     }
+
+    ULONG number = be32(line.args[0]);
+
+    board->powerLine = number;
+    board->powerActiveLow = (BOOL)((be32(line.args[1]) & BOARD_GPIO_ACTIVE_LOW) != 0);
     if (CDT_IsCompatible(DeviceTreeBase, line.key, (CONST_STRPTR)BOARD_EXPANDER))
     {
         board->power = BOARD_POWER_MAILBOX;
-        board->powerLine = BOARD_EXPANDER_FIRST + be32(line.args[0]);
-        board->powerActiveLow = (BOOL)((be32(line.args[1]) & BOARD_GPIO_ACTIVE_LOW) != 0);
+        board->powerLine += BOARD_EXPANDER_FIRST;
     }
-    else
+    else if (CDT_IsCompatible(DeviceTreeBase, line.key, (CONST_STRPTR)BCM2712_GPIO))
     {
-        ULONG cells[BOARD_POWER_CELLS] = {be32(line.args[0]), be32(line.args[1])};
-
-        (void)bcm2712_power_line(DeviceTreeBase, line.key, cells, board);
+        board->powerRegisters = CDT_GetRegAddress(DeviceTreeBase, line.key, 0);
+        board->power = board->powerRegisters != NULL ? BOARD_POWER_GPIO : BOARD_POWER_NONE;
     }
+    if (board->power != BOARD_POWER_NONE &&
+        (!CDT_IsAvailable(DeviceTreeBase, line.key) || !CDT_IsPinFree(DeviceTreeBase, line.key, number)))
+    {
+        Kprintf("[btuart] the controller's power line, %ld of %s, is taken\n", number, DT_GetKeyName(line.key));
+        return FALSE;
+    }
+
+    return TRUE;
 }
 
 /**
@@ -245,32 +236,6 @@ static const __be32 *board_cells(APTR DeviceTreeBase, APTR key, const char *name
 }
 
 /**
- * board_pin_controller() - Find the pin controller a pin group belongs to.
- * @DeviceTreeBase: devicetree.resource
- * @group: the pin group's node
- * @board: gets the controller's kind and where the 68k side reaches its registers
- *
- * Return: FALSE, @board untouched, when it is not a kind the device knows or has no registers.
- */
-static BOOL board_pin_controller(APTR DeviceTreeBase, APTR group, struct Board *board)
-{
-    APTR controller = DT_GetParent(group);
-    APTR registers = CDT_GetRegAddress(DeviceTreeBase, controller, 0);
-
-    for (ULONG index = 0; registers != NULL && index < sizeof(pinControllers) / sizeof(pinControllers[0]); index++)
-    {
-        if (CDT_IsCompatible(DeviceTreeBase, controller, (CONST_STRPTR)pinControllers[index].compatible))
-        {
-            board->gpioRegisters = registers;
-            board->pinController = &pinControllers[index];
-            return TRUE;
-        }
-    }
-
-    return FALSE;
-}
-
-/**
  * board_tree_pull() - A pull resistor as bcm_gpio.h counts it.
  * @pull: as "brcm,pull" counts it
  *
@@ -306,6 +271,35 @@ static ULONG board_cell_for(const __be32 *cells, ULONG count, ULONG index, ULONG
 }
 
 /**
+ * board_take_pin() - Take one of the UART's pins.
+ * @DeviceTreeBase: devicetree.resource
+ * @controller: the pin controller's node
+ * @pin: the pin, what it is switched to and its pull resistor
+ * @board: where it goes, while there is room
+ *
+ * Return: FALSE when a driver may not take the pin or its controller.
+ */
+BOOL board_take_pin(APTR DeviceTreeBase, APTR controller, struct BoardPin pin, struct Board *board)
+{
+    if (!CDT_IsAvailable(DeviceTreeBase, controller))
+    {
+        Kprintf("[btuart] the UART's pin controller (%s) is switched off or taken\n", DT_GetKeyName(controller));
+        return FALSE;
+    }
+    if (!CDT_IsPinFree(DeviceTreeBase, controller, pin.number))
+    {
+        Kprintf("[btuart] GPIO %ld, one of the UART's pins, is taken\n", (ULONG)pin.number);
+        return FALSE;
+    }
+    if (board->pinCount < BOARD_PINS_MAX)
+    {
+        board->pins[board->pinCount++] = pin;
+    }
+
+    return TRUE;
+}
+
+/**
  * board_pin_group() - Take the pins of one pin group.
  * @DeviceTreeBase: devicetree.resource
  * @group: the group's node
@@ -327,37 +321,101 @@ static BOOL board_pin_group(APTR DeviceTreeBase, APTR group, struct Board *board
     const __be32 *functions = board_cells(DeviceTreeBase, group, "brcm,function", &functionCount);
     const __be32 *pulls = board_cells(DeviceTreeBase, group, "brcm,pull", &pullCount);
 
-    if (pinCount == 0)
-    {
-        return TRUE;
-    }
-
-    APTR controller = DT_GetParent(group);
-
-    if (!CDT_IsAvailable(DeviceTreeBase, controller))
-    {
-        Kprintf("[btuart] the UART's pin controller (%s) is switched off or taken\n", DT_GetKeyName(controller));
-        return FALSE;
-    }
-    for (ULONG index = 0; index < pinCount && board->pinCount < BOARD_PINS_MAX; index++)
+    for (ULONG index = 0; index < pinCount; index++)
     {
         ULONG number = be32(pins[index]);
         ULONG function = board_cell_for(functions, functionCount, index, BOARD_FUNCTION_MAX + 1u);
-        ULONG pull = board_cell_for(pulls, pullCount, index, BOARD_TREE_PULL_OFF);
+        UBYTE pull = board_tree_pull(board_cell_for(pulls, pullCount, index, BOARD_TREE_PULL_OFF));
 
-        if (number > BOARD_PIN_MAX || function > BOARD_FUNCTION_MAX)
+        if (number <= BOARD_PIN_MAX && function <= BOARD_FUNCTION_MAX &&
+            !board_take_pin(DeviceTreeBase, DT_GetParent(group),
+                            (struct BoardPin){(UBYTE)number, (UBYTE)function, pull}, board))
         {
-            continue;
-        }
-        if (!CDT_IsPinFree(DeviceTreeBase, controller, number))
-        {
-            Kprintf("[btuart] GPIO %ld, one of the UART's pins, is taken\n", number);
             return FALSE;
         }
-        board->pins[board->pinCount++] = (struct BoardPin){(UBYTE)number, (UBYTE)function, board_tree_pull(pull)};
     }
 
     return TRUE;
+}
+
+/**
+ * board_set_bcm2711() - Switch the board's pins on a BCM2711.
+ * @board: the board
+ *
+ * Return: TRUE.
+ */
+static BOOL board_set_bcm2711(const struct Board *board)
+{
+    for (ULONG index = 0; index < board->pinCount; index++)
+    {
+        const struct BoardPin *pin = &board->pins[index];
+
+        gpioSetAlternate(board->gpioRegisters, pin->number, (tGpioAlternativeFunction)pin->function);
+        gpioSetPull(board->gpioRegisters, pin->number, (tGpioPull)pin->pull);
+    }
+
+    return TRUE;
+}
+
+/**
+ * board_set_bcm2835() - Switch the board's pins on a BCM2835 or one of its kin; it waits a few microseconds a pin.
+ * @board: the board
+ *
+ * Return: TRUE.
+ */
+static BOOL board_set_bcm2835(const struct Board *board)
+{
+    for (ULONG index = 0; index < board->pinCount; index++)
+    {
+        const struct BoardPin *pin = &board->pins[index];
+
+        gpioSetAlternate(board->gpioRegisters, pin->number, (tGpioAlternativeFunction)pin->function);
+        gpioSetPullBcm2835(&board->clock, board->gpioRegisters, pin->number, (tGpioPull)pin->pull);
+    }
+
+    return TRUE;
+}
+
+/* A kind of pin controller. */
+struct BoardPinController
+{
+    const char *compatible;                                              /* the device-tree "compatible" string it has */
+    BOOL (*group)(APTR DeviceTreeBase, APTR group, struct Board *board); /* take a group's pins; FALSE: one is taken */
+    BOOL (*set)(const struct Board *board);                              /* switch the board's pins; FALSE: it cannot */
+};
+
+/* The kinds the device knows. */
+static const struct BoardPinController pinControllers[] = {
+    {"brcm,bcm2711-gpio", board_pin_group, board_set_bcm2711},        /* Raspberry Pi 4, CM4 */
+    {"brcm,bcm2835-gpio", board_pin_group, board_set_bcm2835},        /* Raspberry Pi 3 and older */
+    {BCM2712_PIN_CONTROLLER_C0, bcm2712_pin_group, bcm2712_set_pins}, /* Raspberry Pi 5, CM5, Pi 500 */
+    {BCM2712_PIN_CONTROLLER_D0, bcm2712_pin_group, bcm2712_set_pins}, /* the same, named by its stepping */
+};
+
+/**
+ * board_pin_controller() - Find the pin controller a pin group belongs to.
+ * @DeviceTreeBase: devicetree.resource
+ * @group: the pin group's node
+ * @board: gets the controller's kind and where the 68k side reaches its registers
+ *
+ * Return: FALSE, @board untouched, when it is not a kind the device knows or has no registers.
+ */
+static BOOL board_pin_controller(APTR DeviceTreeBase, APTR group, struct Board *board)
+{
+    APTR controller = DT_GetParent(group);
+    APTR registers = CDT_GetRegAddress(DeviceTreeBase, controller, 0);
+
+    for (ULONG index = 0; registers != NULL && index < sizeof(pinControllers) / sizeof(pinControllers[0]); index++)
+    {
+        if (CDT_IsCompatible(DeviceTreeBase, controller, (CONST_STRPTR)pinControllers[index].compatible))
+        {
+            board->gpioRegisters = registers;
+            board->pinController = &pinControllers[index];
+            return TRUE;
+        }
+    }
+
+    return FALSE;
 }
 
 /**
@@ -380,7 +438,6 @@ static BOOL board_uart_pins(APTR DeviceTreeBase, APTR uart, struct Board *board)
 
     (void)board_cells(DeviceTreeBase, uart, "pinctrl-0", &count);
     board->pinCount = 0;
-    board->pinLayout = 0;
     board->gpioRegisters = NULL;
     board->pinController = NULL;
     for (ULONG index = 0; usable && index < count; index++)
@@ -425,16 +482,16 @@ static APTR board_controller(APTR DeviceTreeBase)
 }
 
 /**
- * board_clock() - Find the UART's clock, and whether mailbox.resource is needed.
+ * board_clock() - Find the clock the UART's speed is divided from, and open mailbox.resource if it is needed.
  * @SysBase: exec.library
  * @DeviceTreeBase: devicetree.resource
  * @uart: the UART's node
- * @board: its power line read; gets the clock and mailbox.resource
+ * @board: has the power line; gets the clock and mailbox.resource
  *
- * The clock is the UART's "clock-frequency" (the BCM2712). A tree without
- * it, as the Pi 4's, has the firmware asked through mailbox.resource; so
- * does a power line on the firmware's expander. Without the resource that
- * line cannot be driven, and the clock is the firmware's usual one.
+ * The firmware is asked for the clock when the UART's node does not have it
+ * as "clock-frequency". Without mailbox.resource the clock is the
+ * firmware's usual one, and a line of the firmware's expander cannot be
+ * driven.
  */
 static void board_clock(struct ExecBase *SysBase, APTR DeviceTreeBase, APTR uart, struct Board *board)
 {
@@ -486,22 +543,24 @@ BOOL board_find(struct ExecBase *SysBase, struct Board *board)
         return FALSE;
     }
 
+    board->sysBase = SysBase;
+
     BOOL uartFound = board_uart(DeviceTreeBase, DT_GetParent(bluetooth), board);
     BOOL pinsFree = board_uart_pins(DeviceTreeBase, DT_GetParent(bluetooth), board);
 
     board->maxBaud = CDT_GetPropULONG(DeviceTreeBase, bluetooth, "max-speed", BOARD_BAUD_DEFAULT);
-    board_power_line(DeviceTreeBase, bluetooth, board);
+    BOOL powerFree = board_power_line(DeviceTreeBase, bluetooth, board);
     board_clock(SysBase, DeviceTreeBase, DT_GetParent(bluetooth), board);
     board_address(DeviceTreeBase, bluetooth, board);
     board_chip(DeviceTreeBase, bluetooth, board);
     DT_CloseKey(bluetooth);
-    if (!uartFound || !pinsFree)
+    if (!uartFound || !pinsFree || !powerFree)
     {
         return FALSE;
     }
     Kprintf("[btuart] %s on %s at %lx, interrupt %ld, clock %ld Hz, up to %ld baud, power %ld\n", board->chip,
-            board->uartOps->compatible, (ULONG)board->uartRegisters, board->interrupt, board->uartClock,
-            board->maxBaud, (ULONG)board->power);
+            board->uartOps->compatible, (ULONG)board->uartRegisters,
+            CDT_GetGicNumber(DeviceTreeBase, &board->interrupt), board->uartClock, board->maxBaud, (ULONG)board->power);
     Kprintf("[btuart] the device tree names %ld of the UART's pins\n", board->pinCount);
 
     return TRUE;
@@ -514,35 +573,13 @@ BOOL board_find(struct ExecBase *SysBase, struct Board *board)
  * The pins, what they are switched to and their pull resistors are the
  * device tree's. On the Raspberry Pi the two inputs are pulled up, so that
  * an unpowered controller reads as "may not be sent to" and as an idle line.
+ * Interrupts are disabled by the caller.
+ *
+ * Return: FALSE, nothing switched, when the pin controller's registers are not as the device knows them.
  */
-void board_pins(const struct Board *board)
+BOOL board_pins(const struct Board *board)
 {
-    for (ULONG index = 0; index < board->pinCount; index++)
-    {
-        board->pinController->set(board, &board->pins[index]);
-    }
-}
-
-/**
- * board_pin_set_bcm2711() - Switch one pin of the Pi 4's GPIO.
- * @board: the board
- * @pin: the pin, its pull resistor as bcm_gpio.h counts it
- */
-static void board_pin_set_bcm2711(const struct Board *board, const struct BoardPin *pin)
-{
-    gpioSetAlternate(board->gpioRegisters, pin->number, (tGpioAlternativeFunction)pin->function);
-    gpioSetPull(board->gpioRegisters, pin->number, (tGpioPull)pin->pull);
-}
-
-/**
- * board_pin_set_bcm2835() - Switch one pin of the older Pis' GPIO.
- * @board: the board
- * @pin: the pin, its pull resistor as bcm_gpio.h counts it
- */
-static void board_pin_set_bcm2835(const struct Board *board, const struct BoardPin *pin)
-{
-    gpioSetAlternate(board->gpioRegisters, pin->number, (tGpioAlternativeFunction)pin->function);
-    gpioSetPullBcm2835(&board->clock, board->gpioRegisters, pin->number, (tGpioPull)pin->pull);
+    return (BOOL)(board->pinCount == 0 || board->pinController->set(board));
 }
 
 /**

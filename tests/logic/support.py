@@ -46,7 +46,7 @@ COMMAND_WRITE_DEFAULT_LINK_POLICY = 5 * 8 + 4
 EVENT_COMMAND_COMPLETE = 0x0E
 EVENT_COMMAND_STATUS = 0x0F
 
-RESET_WAIT = 100                # ms the bring-up waits after Reset completes (BRINGUP_RESET_WAIT)
+RESET_WAIT = 100                # ms a Broadcom chip is given after Reset (BRINGUP_RESET_WAIT)
 RESET_WAITED = (f"tick={RESET_WAIT}", "auto")   # the steps that let that wait pass and answer what follows
 
 
@@ -183,8 +183,8 @@ class Controller:
         return [f"reply={opcode:04x}:{returned.hex()}" for opcode, returned in self.returned().items()]
 
     def running(self) -> list[str]:
-        """The steps that bring this controller up: its answers, start, auto, the wait after Reset, auto."""
-        return [*self.answers(), "start", "auto", *RESET_WAITED]
+        """The steps that bring this controller up: its answers, start, auto."""
+        return [*self.answers(), "start", "auto"]
 
 
 # The commands of a bring-up of the default Controller, in order.

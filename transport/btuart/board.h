@@ -35,7 +35,7 @@ enum BoardPower : UBYTE
 struct BoardPin
 {
     UBYTE number;   /* the pin */
-    UBYTE function; /* what the pin is switched to, as the pin controller's register counts */
+    UBYTE function; /* what the pin is switched to, as the pin controller's kind counts it */
     UBYTE pull;     /* its pull resistor, as the pin controller's kind counts it */
 };
 
@@ -44,6 +44,7 @@ struct BoardPinController; /* a kind of pin controller; board.c knows them */
 /* The board. */
 struct Board
 {
+    struct ExecBase      *sysBase;                    /* exec.library */
     const struct UartOps *uartOps;                    /* the kind of UART the controller is on */
     APTR                  uartRegisters;              /* where the 68k side reaches its registers */
     ULONG                 uartClock;                  /* the clock its speed is divided from, in Hz */
@@ -54,7 +55,6 @@ struct Board
     const struct BoardPinController *pinController;   /* its kind */
     struct BoardPin       pins[BOARD_PINS_MAX];       /* the UART's signals */
     ULONG                 pinCount;                   /* how many the device tree named */
-    UBYTE                 pinLayout;                  /* the pin controller's registers, as its kind numbers them */
     APTR                  mailboxBase;                /* mailbox.resource; NULL where the tree needs none */
     APTR                  powerRegisters;             /* the GPIO block of the power line (BOARD_POWER_GPIO) */
     const struct H4Extra *extras;                     /* the chip's own packet types */
@@ -68,7 +68,8 @@ struct Board
 };
 
 BOOL board_find(struct ExecBase *SysBase, struct Board *board);
-void board_pins(const struct Board *board);
+BOOL board_take_pin(APTR DeviceTreeBase, APTR controller, struct BoardPin pin, struct Board *board);
+BOOL board_pins(const struct Board *board);
 void board_power(const struct Board *board, BOOL on);
 
 #endif /* BTUART_BOARD_H */

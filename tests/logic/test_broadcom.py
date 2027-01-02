@@ -7,7 +7,7 @@ import struct
 
 import pytest
 
-from support import BRINGUP, READ_LOCAL_VERSION_INFORMATION, RESET, RESET_WAITED, Controller, command, opcodes, packet
+from support import BRINGUP, READ_LOCAL_VERSION_INFORMATION, RESET, RESET_WAIT, RESET_WAITED, Controller, command, opcodes, packet
 
 pytestmark = pytest.mark.logic
 
@@ -204,3 +204,25 @@ def test_a_line_that_cannot_be_changed_gives_the_controller_up_after_the_attempt
 def test_an_answer_to_a_line_request_nobody_made_is_ignored(core):
     steps = core(*Controller().running(), "line=1", "line=0")
     assert steps[-1].state == "running" and steps[-1].sent == []
+
+
+@pytest.mark.covers("core_run", "core_wait", "HCI_RESET")
+@pytest.mark.parametrize("identity", ["uart=3000000,0", "identity=0x0a5c,0x21e8,0x0112"])
+def test_after_reset_the_chip_is_given_time_before_its_next_command(core, identity):
+    steps = core(identity, *Broadcom().answers(), "start", "auto", f"tick={RESET_WAIT - 1}", "tick=1")
+    answered, early, late = steps[-3:]
+    assert answered.sent == [] and answered["wait"] == str(RESET_WAIT)
+    assert early.sent == [] and early["wait"] == "1"
+    assert late.opcodes == [READ_LOCAL_VERSION_INFORMATION]
+
+
+@pytest.mark.covers("core_stop")
+def test_a_stop_during_the_wait_after_reset_sends_nothing_when_the_wait_would_have_ended(core):
+    steps = core(uart(line=0), *Broadcom().answers(), "start", "auto", "silent=0c03", "stop", f"tick={RESET_WAIT}")
+    assert steps[-2].opcodes == [RESET] and steps[-2].state == "stopping"
+    assert steps[-1].sent == []
+
+
+def test_a_controller_of_another_maker_is_not_kept_waiting(core):
+    steps = core(*Controller().answers(), "start", "auto")
+    assert opcodes(steps) == BRINGUP

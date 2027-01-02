@@ -140,7 +140,7 @@ void unit_power_cycle(struct BtuartUnit *unit)
  * unit_open() - Start the unit: the UART, its interrupt and the controller.
  * @unit: the unit, closed
  *
- * Return: FALSE without memory or without the interrupt.
+ * Return: FALSE without memory, the UART's pins or the interrupt.
  */
 BOOL unit_open(struct BtuartUnit *unit)
 {
@@ -168,7 +168,16 @@ BOOL unit_open(struct BtuartUnit *unit)
     unit->uart.held = TRUE;
 
     Disable();
-    board_pins(&base->board);
+    BOOL pinsSet = board_pins(&base->board);
+    Enable();
+    if (!pinsSet)
+    {
+        Kprintf("[btuart] the pin controller's registers are not as expected\n");
+        FreeMem(unit->storage, BTUART_RECEIVED_SIZE + BTUART_OUTGOING_SIZE);
+        return FALSE;
+    }
+
+    Disable();
     unit->uart.ops->line(&unit->uart, UNIT_BAUD_START, UART_LINE_FLOW_CONTROL);
     Enable();
 

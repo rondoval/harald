@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/*
+ * pi5-pin-taken.dts - no board: the Pi 5 with an Emu68 that keeps GPIO 26, a pin of the controller's UART.
+ */
+/include/ "pi5-guest.dts"
+
+/ {
+	soc@107c000000 {
+		pinctrl@7d504100 {
+			gpio-reserved-ranges = <26 1>;
+		};
+	};
+};

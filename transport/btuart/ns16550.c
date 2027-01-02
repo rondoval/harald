@@ -334,31 +334,24 @@ static ULONG ns16550_take(struct Uart *uart, UBYTE *octet)
  * @room: how many fit there
  * @count: added to for each octet stored
  *
- * A damaged octet is dropped. A time-out with nothing to read is ended by
- * one read of the receive register.
+ * A damaged octet is dropped.
  *
  * Return: UART_EVENT_OVERRUN and UART_EVENT_LINE_ERROR as they were seen.
  */
 static ULONG ns16550_drain(struct Uart *uart, UBYTE *received, ULONG room, ULONG *count)
 {
     ULONG events = 0;
-    BOOL any = FALSE;
 
     while (*count < room && (ns16550_status(uart) & NS16550_LSR_READY))
     {
         UBYTE octet;
         ULONG seen = ns16550_take(uart, &octet);
 
-        any = TRUE;
         events |= seen;
         if (!(seen & UART_EVENT_LINE_ERROR))
         {
             received[(*count)++] = octet;
         }
-    }
-    if (!any && *count < room)
-    {
-        (void)ns16550_read(uart, NS16550_RBR);
     }
 
     return events;
@@ -388,6 +381,13 @@ static ULONG ns16550_cause(struct Uart *uart, ULONG cause, UBYTE *received, ULON
     if (cause == NS16550_IIR_MODEM)
     {
         (void)ns16550_read(uart, NS16550_MSR);
+        return 0;
+    }
+    if (cause == NS16550_IIR_TIMEOUT && !(ns16550_status(uart) & NS16550_LSR_READY))
+    {
+        /* Only reading the receive register ends a time-out with nothing to read. Done for no other cause: an
+         * octet that arrived just before the read would be lost */
+        (void)ns16550_read(uart, NS16550_RBR);
         return 0;
     }
 

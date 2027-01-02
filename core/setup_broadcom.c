@@ -82,6 +82,24 @@ static const struct BroadcomChip chips[] = {
 #define BROADCOM_UNKNOWN "BCM" /* what an unknown chip's file name starts with */
 
 /**
+ * broadcom_needs_reset_wait() - Whether the controller may need time after Reset.
+ * @core: the core
+ *
+ * A chip of this family answers Reset before it is ready for the next
+ * command. The first Reset comes before the version is read, so the attach
+ * identity has to tell: a board's controller on a UART is of this family.
+ *
+ * Return: TRUE for a controller on a UART, one with Broadcom's USB vendor ID, or one this module was chosen for.
+ */
+BOOL broadcom_needs_reset_wait(const struct Core *core)
+{
+    const struct CoreIdentity *identity = &core->adapter.identity;
+
+    return (BOOL)(identity->bus == CORE_BUS_UART || identity->usbVendor == BROADCOM_USB_VENDOR ||
+                  core->bringup.module == &setupBroadcom);
+}
+
+/**
  * broadcom_matches() - Whether the controller is one of this family.
  * @core: the core, with the local version read
  *

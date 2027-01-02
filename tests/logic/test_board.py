@@ -15,7 +15,7 @@ pytestmark = pytest.mark.logic
 
 PROGRAM = "LogicBoard"
 OWN = Path(__file__).resolve().parents[1] / "trees"
-BOARDS = ("cm4", "cm4-guest", "pi3", "pi3-guest", "pi5", "pi5-guest")
+BOARDS = ("cm4", "cm4-guest", "pi3", "pi3-guest", "pi5", "pi5-v26", "pi5-guest")
 RATE = 48_000_000               # the UART clock the mailbox gives here
 OTHER_RATE = 96_000_000
 DEFAULT_RATE = 48_000_000       # BOARD_CLOCK_DEFAULT
@@ -26,6 +26,16 @@ OFF, UP = 0, 1                  # tGpioPull
 GPPUD_OFF, GPPUD_UP = 0, 2      # the BCM2835's own codes (BCM2835 ARM Peripherals, GPPUD)
 ALT0, ALT3 = 4, 7               # function select codes
 CM4_PINS = [(30, ALT3, UP), (31, ALT3, OFF), (32, ALT3, OFF), (33, ALT3, UP)]
+# BCM2712 (transport/btuart/bcm2712.c): what a pin is switched to, its pulls, and the two steppings' layouts as
+# Raspberry Pi's pinctrl tool has them: the word with the functions of GPIO 24 to 31 (4 bits each) and the SD clock's
+# (GPIO 30), the word with the pulls (2 bits each) and GPIO 24's place in it, uart0's function on GPIO 24 to 27.
+GPIO, UART0 = 0, 1
+NO_PULL, PULL_UP, KEEP = 0, 2, 0xFF
+PI5_PINS = [(25, UART0, PULL_UP), (24, UART0, NO_PULL), (27, UART0, PULL_UP), (26, UART0, NO_PULL), (29, GPIO, KEEP)]
+C0, D0 = (3, 4, 9, 2, (3, 4, 4, 4)), (2, 1, 5, 12, (4, 4, 4, 4))
+PI5_RATE = 96_000_000
+POWER_LINE = 1 << 29
+ALL_ONES = 0xFFFFFFFF
 PI3_PINS = [(32, ALT3, OFF), (33, ALT3, UP), (43, ALT0, OFF)]
 
 
@@ -79,10 +89,24 @@ def test_a_pi_3_s_controller_is_found_with_an_interrupt_that_is_no_gic_s(board, 
     assert (step["baud"], pins(step)) == ("921600", PI3_PINS)
 
 
-@pytest.mark.parametrize("tree", ["pi5", "pi5-guest"])
-def test_a_uart_of_another_kind_is_refused(board, tree):
-    step = board(tree)[0]
-    assert (step["found"], step["kind"]) == ("no", "none")
+@pytest.mark.covers("board_find", "board_take_pin")
+@pytest.mark.parametrize("tree", ["pi5", "pi5-v26", "pi5-guest"])
+def test_the_pi_5_s_controller_is_found_on_every_emu68_that_has_its_registers(board, tree):
+    step = board(tree, mailbox=None)[0]
+    assert (step["found"], step["kind"], step["chip"]) == ("yes", "brcm,bcm7271-uart", "brcm,bcm43438-bt")
+    assert int(step["registers"], 16) == 0xF550C000
+    assert (int(step["gpio"], 16), int(step["power"], 16)) == (0xF5504100, 0xF5508500)
+    assert (step["interrupt"], step["baud"]) == (str(276 + 32), "3000000")
+    assert sorted(pins(step)) == sorted(PI5_PINS)
+
+
+def test_the_pi_5_s_uart_clock_is_the_tree_s_and_the_mailbox_is_not_asked(board):
+    assert board("pi5-guest", mailbox=RATE)[0]["rate"] == str(PI5_RATE)
+
+
+@pytest.mark.parametrize("tree", ["pi5-pin-taken", "pi5-pins-reserved", "pi5-power-taken", "pi5-power-reserved"])
+def test_a_pi_5_whose_pins_or_power_line_emu68_keeps_is_refused(board, tree):
+    assert board(tree)[0]["found"] == "no"
 
 
 @pytest.mark.parametrize("tree", ["first-pin-taken", "middle-pin-taken", "last-pin-taken"])
@@ -147,3 +171,34 @@ def test_the_power_line_is_the_expander_s_and_follows_its_polarity(board, tree, 
 
 def test_without_a_mailbox_no_power_line_is_driven(board):
     assert board("cm4", "power=1", mailbox=None)[1]["line"] == "-1"
+
+
+@pytest.mark.covers("board_pins")
+@pytest.mark.parametrize("tree, layout", [("pi5-guest", C0), ("pi5-guest", D0), ("pi5-stepping-d0", D0)])
+def test_the_pi_5_s_pins_are_set_where_the_chip_s_stepping_has_them(board, tree, layout):
+    functions, sd_clock, pulls, place, uart0 = layout
+    step = board(tree, "word=2,0", "word=3,0", f"word={functions},{sd_clock << 24}", "pins")[-1]
+    words = [int(step[f"word.{index}"], 16) for index in range(12)]
+    other = ({2, 3} - {functions}).pop()
+    assert step["set"] == "yes"
+    assert words[functions] == sd_clock << 24 | sum(value << index * 4 for index, value in enumerate(uart0))
+    kept = ~(0xFF << place) & ALL_ONES
+    assert words[pulls] == kept | (PULL_UP << 2 | PULL_UP << 6) << place
+    assert words[other] == 0
+    assert all(word == ALL_ONES for index, word in enumerate(words) if index not in (2, 3, pulls))
+
+
+@pytest.mark.parametrize("words", [("word=2,0", "word=3,0"), ("word=2,0x01000000", "word=3,0x04000000")])
+def test_no_pin_is_set_when_the_stepping_cannot_be_told(board, words):
+    step = board("pi5-guest", *words, "pins")[-1]
+    assert step["set"] == "no"
+    assert [int(step[f"word.{word[5]}"], 16) for word in words] == [int(word[7:], 0) for word in words]
+    assert int(step["word.5"], 16) == int(step["word.9"], 16) == ALL_ONES
+
+
+@pytest.mark.covers("board_power")
+def test_the_pi_5_s_power_line_is_its_gpio_block_s_and_no_other_line_changes(board):
+    _, on, off = board("pi5-guest", "power=1", "power=0")
+    assert (int(on["data"], 16), int(on["direction"], 16)) == (ALL_ONES, ALL_ONES & ~POWER_LINE)
+    assert (int(off["data"], 16), int(off["direction"], 16)) == (ALL_ONES & ~POWER_LINE, ALL_ONES & ~POWER_LINE)
+    assert on["line"] == off["line"] == "-1"

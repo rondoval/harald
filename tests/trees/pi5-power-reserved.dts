@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/*
+ * pi5-power-reserved.dts - no board: the Pi 5 with an Emu68 that keeps the GPIO block the controller's power is on.
+ */
+/include/ "pi5-guest.dts"
+
+/ {
+	soc@107c000000 {
+		gpio@7d508500 {
+			status = "reserved";
+		};
+	};
+};

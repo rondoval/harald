@@ -10,9 +10,12 @@
  *     mailbox=<rate>   there is a mailbox.resource; the UART's clock runs at <rate> Hz
  *     find             board_find(), then what it read: .found, .kind, .registers, .interrupt, .rate, .baud,
  *                      .gpio, .clock, .chip, .address, .pin.K (number, function and pull)
+ *     word=<index>,<value>   what the pin controller's word <index> holds before the next pins
  *     pins             board_pins() over registers of memory, each octet PIN_PATTERN before: .function.K and
- *                      .pull.K by register, and .latched.K (pin and GPPUD's code) for each pull a BCM2835 took
- *     power=<on>       board_power(), 0 or 1: .line and .level are what the mailbox was asked for
+ *                      .pull.K by register, and .latched.K (pin and GPPUD's code) for each pull a BCM2835 took;
+ *                      .set is what it returned, .word.K the first words, for a BCM2712
+ *     power=<on>       board_power(), 0 or 1: .line and .level are what the mailbox was asked for, .data and
+ *                      .direction the two registers of a BCM2712's GPIO block, in memory and all ones at first
  *
  * It runs under vamos only: board.c talks to exec and the two resources.
  */
@@ -38,6 +41,10 @@
 #define PIN_PATTERN 0xFF          /* each octet of the pin controller before board_pins() */
 #define REGISTER_BITS 32u         /* pins in one of the BCM2835's pull clock registers */
 #define TEXT_MAX 40u              /* room for a fact's text */
+#define WORDS 12u                 /* words of the pin controller a script can set: a BCM2712 has as many */
+#define GPIO_WORDS 16u            /* words of the BCM2712's GPIO block: two banks */
+#define GPIO_DATA 1u              /* the word with the first bank's levels */
+#define GPIO_DIRECTION 2u         /* and with its directions */
 
 /* The program's state. */
 struct Program
@@ -49,6 +56,9 @@ struct Program
     ULONG        clockRate;                   /* what it says of the UART clock, in Hz */
     LONG         line;                        /* the last line it was asked to switch, -1 for none */
     ULONG        level;                       /* and to what */
+    ULONG        words[WORDS];                /* what a script put into the pin controller */
+    BOOL         given[WORDS];                /* which of them it did */
+    __le32       gpioBlock[GPIO_WORDS];       /* a BCM2712's GPIO block */
     ULONG        latchedCount;                /* the pulls a BCM2835 took */
     struct BoardPin latched[BOARD_PINS_MAX];  /* them: the pin, and as its pull GPPUD's code */
 };
@@ -219,10 +229,12 @@ static BOOL step_find(void *context, const char *prefix, const char *operands)
 
     (void)operands;
     memset(board, 0, sizeof(*board));
+    memset(state->gpioBlock, PIN_PATTERN, sizeof(state->gpioBlock));
     logic_print_flag(prefix, ".found", board_find(logic_exec(), board));
     logic_print_text(prefix, ".kind", board->uartOps != NULL ? board->uartOps->compatible : "none");
     print_hex(prefix, ".registers", (ULONG)board->uartRegisters);
     print_hex(prefix, ".gpio", (ULONG)board->gpioRegisters);
+    print_hex(prefix, ".power", (ULONG)board->powerRegisters);
     print_hex(prefix, ".clock", (ULONG)board->clock.count);
     /* The number at the GIC, which is what gic400.library takes */
     logic_key(key, prefix, ".interrupt");
@@ -241,6 +253,46 @@ static BOOL step_find(void *context, const char *prefix, const char *operands)
     print_pins(board, prefix);
 
     return TRUE;
+}
+
+/**
+ * step_word() - Have a word in the pin controller before its pins are set.
+ * @context: the program
+ * @prefix: the step's prefix, unused
+ * @operands: <index>,<value>
+ *
+ * Return: FALSE for operands that do not read.
+ */
+static BOOL step_word(void *context, const char *prefix, const char *operands)
+{
+    struct Program *state = context;
+    ULONG values[2];
+
+    (void)prefix;
+    if (!logic_numbers(operands, values, LOGIC_COUNT_OF(values)) || values[0] >= WORDS)
+    {
+        return FALSE;
+    }
+    state->words[values[0]] = values[1];
+    state->given[values[0]] = TRUE;
+
+    return TRUE;
+}
+
+/**
+ * print_words() - Print the pin controller's first words.
+ * @registers: the pin controller
+ * @prefix: the step's prefix
+ */
+static void print_words(const __le32 *registers, const char *prefix)
+{
+    char name[TEXT_MAX];
+
+    for (ULONG index = 0; index < WORDS; index++)
+    {
+        snprintf(name, sizeof(name), ".word.%lu", (unsigned long)index);
+        print_hex(prefix, name, mmio_read32(&registers[index]));
+    }
 }
 
 /**
@@ -266,7 +318,15 @@ static BOOL step_pins(void *context, const char *prefix, const char *operands)
     memset(registers->GPPUDCLK, 0, sizeof(registers->GPPUDCLK));
     state->latchedCount = 0;
     state->board.gpioRegisters = registers;
-    board_pins(&state->board);
+    for (ULONG index = 0; index < WORDS; index++)
+    {
+        if (state->given[index])
+        {
+            mmio_write32(state->words[index], (__le32 *)registers + index);
+        }
+    }
+    logic_print_flag(prefix, ".set", board_pins(&state->board));
+    print_words((const __le32 *)registers, prefix);
     for (ULONG index = 0; index < LOGIC_COUNT_OF(registers->GPFSEL); index++)
     {
         snprintf(name, sizeof(name), ".function.%lu", (unsigned long)index);
@@ -308,10 +368,16 @@ static BOOL step_power(void *context, const char *prefix, const char *operands)
         return FALSE;
     }
     state->line = -1;
+    if (state->board.power == BOARD_POWER_GPIO)
+    {
+        state->board.powerRegisters = state->gpioBlock;
+    }
     board_power(&state->board, (BOOL)on);
     logic_key(key, prefix, ".line");
     kv_num(key, state->line);
     logic_print_number(prefix, ".level", state->level);
+    print_hex(prefix, ".data", mmio_read32(&state->gpioBlock[GPIO_DATA]));
+    print_hex(prefix, ".direction", mmio_read32(&state->gpioBlock[GPIO_DIRECTION]));
 
     return TRUE;
 }
@@ -331,7 +397,8 @@ static void print_state(const void *context, const char *prefix)
 }
 
 static const struct LogicStep steps[] = {
-    {"tree", step_tree}, {"mailbox", step_mailbox}, {"find", step_find}, {"pins", step_pins}, {"power", step_power},
+    {"tree", step_tree}, {"mailbox", step_mailbox}, {"find", step_find},
+    {"word", step_word}, {"pins", step_pins},       {"power", step_power},
 };
 
 static const struct LogicProgram boardProgram = {"board", steps, LOGIC_COUNT_OF(steps), print_state};

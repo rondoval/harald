@@ -121,8 +121,8 @@
 )
 
 (welcome #product " is a wireless stack: it pairs with keyboards, mice and "
-         "headphones through a USB adapter or the wireless chip of a Raspberry Pi 4 "
-         "or CM4.\n\n"
+         "headphones through a USB adapter or the wireless chip of a Raspberry Pi 4, "
+         "CM4, Pi 5 or CM5.\n\n"
          "It needs AmigaOS 3.2 and a 68020 or better; a USB adapter also needs the "
          "Neptune USB stack.")
 
@@ -190,8 +190,8 @@
 (complete 45)
 (if (askbool
         (prompt "Install the driver for the built-in wireless chip?\n\n"
-                "btuart.device runs the chip on a Raspberry Pi 4 or CM4 under Emu68 "
-                "(PiStorm). Say No on any other machine.")
+                "btuart.device runs the chip on a Raspberry Pi 4, CM4, Pi 5 or CM5 "
+                "under Emu68 (PiStorm). Say No on any other machine.")
         (help "With btuart.device in DEVS:Harald/Transports the Pi's own chip appears as "
               "an adapter, beside any USB adapter. On a machine without the chip it finds "
               "nothing to run.")
@@ -213,8 +213,8 @@
 (copyfiles
     (prompt "Installing the controllers' firmware into DEVS:Firmware/")
     (help "A controller needs its maker's firmware before it can be used:\n\n"
-          "  BCM4345C0.hcd, BCM4345C5.hcd   - the built-in chip of the Raspberry Pi 4 "
-          "and CM4\n"
+          "  BCM4345C0.hcd, BCM4345C5.hcd   - the built-in chip of the Raspberry Pi 4, "
+          "CM4, Pi 5 and CM5\n"
           "  BCM43430A1.hcd, BCM43430B0.hcd - the built-in chip of the Raspberry Pi 3 and "
           "Zero 2 W, which Harald does not drive yet\n"
           "  rtl8761#?_fw.bin, rtl8761#?_config.bin - Realtek RTL8761A, BU and CU USB "

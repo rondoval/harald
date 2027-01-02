@@ -84,11 +84,11 @@ after its step. The `service` fixture runs it; `logic/servicesupport.py` has the
 scripts that take a sink to a stream and to its volume.
 
 `logic/board.c` is LogicBoard: what `btuart.device` takes from the device tree
-(`transport/btuart/board.c`), and what it writes to the pin controller and asks of
+(`transport/btuart/board.c`, `bcm2712.c`), and what it writes to the pin controller and asks of
 `mailbox.resource`. It runs under vamos only, as `board.c` talks to exec and the two resources. The
 harness serves the tree. The CM4's, a Pi 3's and a Pi 5's, each in today's form and as an Emu68
 that follows the device tree contract gives it, are emu68-common's; `trees/` holds our own, each
-the CM4's with one thing changed. `test_board.py` has the `board` fixture and the expected values.
+the CM4's or the Pi 5's with one thing changed. `test_board.py` has the `board` fixture and the expected values.
 
 - `logic/conftest.py` has the `core` fixture: `core(*steps)` returns the state after each step.
   `{dir}` in a step stands for the test's own drawer (`core.dir`), for the files a step names.

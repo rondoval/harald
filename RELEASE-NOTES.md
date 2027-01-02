@@ -2,6 +2,12 @@
 
 **Upgrading from 0.1:** run the installer and restart the Amiga.
 
+## New
+
+* **The built-in chip of the Raspberry Pi 5 and CM5** works, under Emu68 26.0 or newer.
+  It was tested on a CM5 Lite, where a speaker was paired and played to. Keyboards and mice have not
+  been tried there yet, nor has any of this on a Pi 5.
+
 ## Bug fixes
 
 * **`harald start` no longer crashes on an Amiga without Emu68** (a Vampire, say) that has an
@@ -19,24 +25,13 @@
 * **If the built-in chip is no longer found after this update,** the Raspberry Pi firmware files on
   your SD card may be old ones that leave Bluetooth off. Add `dtparam=krnbt=on` to `config.txt`, or
   update those files.
-
+* **The Raspberry Pi's built-in chip** is given a moment after its reset, which it can need when it
+  was just switched on.
 * **Keyboards work with an `input.device` older than AmigaOS 3.2's,** dead keys and the repeat of a
   held key included. Before, only Caps Lock and some media keys arrived. Harald is still made for
   AmigaOS 3.2 and tested there.
 
 # Release notes - Harald 0.1
-
-## Since 0.1, not released yet
-
-* **The built-in chip of the Raspberry Pi 5, CM5 and Pi 500** (`btuart.device`), under an
-  Emu68 built for them (tested with 1.1.0-beta.2). On a CM5 Lite a speaker was paired and
-  played to; keyboards and mice have not been tried there yet. The Pi 5 and Pi 500 are
-  untried, and so are the first Pi 5 boards (BCM2712 stepping C0), whose pin settings come from
-  documentation. These boards need no `mailbox.resource`: the CM5 Lite played without it.
-* **Starting a controller** waits a tenth of a second after resetting it, which a Raspberry
-  Pi's built-in chip needs just after power-up.
-
-## Harald 0.1
 
 The first release. Harald is a wireless host stack for AmigaOS 3.2: it works with Bluetooth
 keyboards, mice and headphones, through a USB adapter or the built-in chip of a Raspberry Pi 4

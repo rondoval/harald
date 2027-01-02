@@ -469,6 +469,7 @@ extern const struct SetupModule setupRealtek;
 
 /* setup_broadcom.c */
 extern const struct SetupModule setupBroadcom;
+BOOL broadcom_needs_reset_wait(const struct Core *core);
 
 /* discovery.c */
 void discovery_reset(struct Core *core);
