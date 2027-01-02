@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/*
+ * pi5-stepping-d0.dts - no board: the Pi 5 with a tree that names the chip's stepping, D0.
+ */
+/include/ "pi5-guest.dts"
+
+/ {
+	soc@107c000000 {
+		pinctrl@7d504100 {
+			compatible = "brcm,bcm2712d0-pinctrl";
+		};
+	};
+};

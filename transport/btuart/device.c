@@ -3,7 +3,7 @@
  * device.c - btuart.device: the resident structure and the device's
  * vectors (btuart.h).
  *
- * Initialisation reads the board's Bluetooth controller from the device
+ * Initialisation reads the board's wireless controller from the device
  * tree and lists it in the transport registry; a board without one, or
  * with one the device does not drive, does not get the device at all. The
  * controller itself is touched only while its unit is open.
@@ -123,8 +123,9 @@ static BPTR DevExpunge(struct BtuartBase *base asm("a6"))
 
     BPTR segList = base->segList;
 
-    hcit_registry_remove(SysBase, deviceName, BTUART_UNIT);
+    /* Out of Exec's list first: the registry's semaphore may wait, and that lets other tasks run */
     Remove(&base->device.dd_Library.lib_Node);
+    hcit_registry_remove(SysBase, deviceName, BTUART_UNIT);
     device_free(base);
 
     return segList;

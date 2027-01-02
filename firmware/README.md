@@ -7,7 +7,7 @@ it here and in the release archive (drawer `Firmware/`). The Installer copies th
 
 | File | For | Licence | From |
 |---|---|---|---|
-| `BCM4345C0.hcd` | CYW43455 on the Raspberry Pi 4, CM4 and 5 | `LICENCE.cypress` | RPi-Distro `bluez-firmware`, `debian/firmware/broadcom/` |
+| `BCM4345C0.hcd` | CYW43455 on the Raspberry Pi 4, CM4, Pi 5 and CM5 | `LICENCE.cypress` | RPi-Distro `bluez-firmware`, `debian/firmware/broadcom/` |
 | `BCM4345C5.hcd` | CYW43456 on some CM4 | `LICENCE.cypress` | the same |
 | `BCM43430A1.hcd` | BCM43438 on the Raspberry Pi 3B and Zero W; no transport drives these boards yet | `LICENCE.cypress` | the same |
 | `BCM43430B0.hcd` | BCM43436 on the Raspberry Pi Zero 2 W; no transport drives this board yet | `LICENCE.cypress` | the same |

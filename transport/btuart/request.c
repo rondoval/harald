@@ -78,13 +78,13 @@ static BOOL request_read(struct BtuartUnit *unit, struct IOStdReq *request)
  * request_write_fits() - Whether a write's packet is one the line carries.
  * @request: the request
  *
- * Return: FALSE for a packet without a type the host sends, or longer than any packet may be.
+ * Return: FALSE for a packet without a type the host sends, without a whole header, or longer than any packet may be.
  */
 static BOOL request_write_fits(const struct IOStdReq *request)
 {
     const UBYTE *packet = request->io_Data;
 
-    if (packet == NULL || request->io_Length < REQUEST_COMMAND_HEADER || request->io_Length > H4_PACKET_MAX)
+    if (packet == NULL || request->io_Length <= REQUEST_COMMAND_HEADER || request->io_Length > H4_PACKET_MAX)
     {
         return FALSE;
     }
@@ -214,7 +214,10 @@ static void request_power_cycle(struct BtuartUnit *unit, struct IOStdReq *reques
         request->io_Error = IOERR_NOCMD;
         return;
     }
-    unit_power_cycle(unit);
+    if (!unit_power_cycle(unit))
+    {
+        request->io_Error = IOERR_OPENFAIL;
+    }
 }
 
 /**
@@ -260,20 +263,22 @@ static BOOL request_queued(struct BtuartUnit *unit, struct IOStdReq *request)
  * request_line() - Run a command that changes the line or the power.
  * @unit: the unit
  * @request: the request
+ *
+ * The command waits, and the stream may be lost meanwhile: it fails then too.
  */
 static void request_line(struct BtuartUnit *unit, struct IOStdReq *request)
 {
-    if (unit->gone)
-    {
-        request->io_Error = HCITERR_GONE;
-    }
-    else if (request->io_Command == HCIT_CMD_SET_BAUD)
+    if (!unit->gone && request->io_Command == HCIT_CMD_SET_BAUD)
     {
         request_set_baud(unit, request);
     }
-    else
+    else if (!unit->gone)
     {
         request_power_cycle(unit, request);
+    }
+    if (unit->gone)
+    {
+        request->io_Error = HCITERR_GONE;
     }
 }
 

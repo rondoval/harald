@@ -27,11 +27,12 @@
 #define BROADCOM_BAUD_MAX 3000000u    /* the fastest line speed that needs no change of the chip's UART clock */
 #define BROADCOM_MINIDRIVER_WAIT 50u  /* after Download Minidriver, before the file */
 #define BROADCOM_LAUNCH_WAIT 250u     /* after the file's last command, while the firmware starts */
-#define BROADCOM_RECORD_HEADER 3u     /* a record's opcode and length octet */
 #define BROADCOM_HEX_DIGITS 4u        /* digits of a USB number in a file name */
 #define BROADCOM_HEX_RADIX 16u        /* their base */
 #define BROADCOM_HEX_BITS 4u          /* and the bits one stands for */
-#define OCTET_BITS 8u                 /* bits in an octet */
+
+/* What the transport must do before the line's speed is changed. */
+#define BROADCOM_LINE_NEEDED (CORE_LINE_BAUD | CORE_LINE_POWER)
 
 /* Vendor commands. */
 enum BroadcomOpcode : UWORD
@@ -44,9 +45,9 @@ enum BroadcomOpcode : UWORD
 /* The parameters of BROADCOM_SET_BAUD. */
 struct BroadcomBaud
 {
-    UBYTE unused[2]; /* zero */
-    UBYTE baud[4];   /* bits per second, least significant octet first */
-};
+    __le16 unused; /* zero */
+    __le32 baud;   /* bits per second */
+} HCI_PACKED;
 
 /* A chip, by what its ROM reports. */
 struct BroadcomChip
@@ -97,17 +98,36 @@ static BOOL broadcom_matches(const struct Core *core)
 }
 
 /**
+ * broadcom_needs_reset_wait() - Whether the controller is given time after Reset.
+ * @core: the core
+ *
+ * A chip of this family can answer Reset before it is ready for the next
+ * command (seen on a BCM4345C0 on a UART, just powered up). The first
+ * Reset comes before the version is read, so a controller on a UART counts
+ * as one of this family until then.
+ *
+ * Return: TRUE for a controller on a UART or one of this family.
+ */
+BOOL broadcom_needs_reset_wait(const struct Core *core)
+{
+    return (BOOL)(core->adapter.identity.bus == CORE_BUS_UART || broadcom_matches(core));
+}
+
+/**
  * broadcom_baud() - The line speed to run the controller at.
  * @core: the core
  *
+ * Only switching the chip off brings back one that was left at a high
+ * speed: without a power line it stays at the speed it starts at.
+ *
  * Return: the board's fastest speed, capped at what the chip does on its
- * power-up clock; 0 when the transport has no speed to change.
+ * power-up clock; 0 when the speed is not to be changed.
  */
 static ULONG broadcom_baud(const struct Core *core)
 {
     const struct CoreIdentity *identity = &core->adapter.identity;
 
-    if (!(identity->line & CORE_LINE_BAUD) || identity->maxBaud <= CORE_LINE_DEFAULT_BAUD)
+    if ((identity->line & BROADCOM_LINE_NEEDED) != BROADCOM_LINE_NEEDED || identity->maxBaud <= CORE_LINE_DEFAULT_BAUD)
     {
         return 0;
     }
@@ -183,7 +203,7 @@ static void broadcom_want_file(struct Core *core)
  * @data: the file
  * @length: its length
  *
- * A record is a 16-bit opcode, a length octet and that many parameters.
+ * A record is a command as HCI carries it: header and parameters.
  *
  * Return: FALSE for an empty file or one whose last record is cut short.
  */
@@ -191,9 +211,11 @@ static BOOL broadcom_file_fits(const UBYTE *data, ULONG length)
 {
     ULONG position = 0;
 
-    while (length - position >= BROADCOM_RECORD_HEADER)
+    while (length - position >= sizeof(struct HciCommandHeader))
     {
-        position += BROADCOM_RECORD_HEADER + data[position + 2u];
+        const struct HciCommandHeader *record = (const struct HciCommandHeader *)(data + position);
+
+        position += (ULONG)sizeof(*record) + record->length;
         if (position > length)
         {
             return FALSE;
@@ -213,7 +235,7 @@ static void broadcom_address_done(struct Core *core, APTR context, const struct 
 {
     (void)context;
     (void)result;
-    bringup_setup_done(core, SETUP_NOTHING);
+    bringup_setup_done(core, SETUP_CONTINUE);
 }
 
 /**
@@ -229,19 +251,10 @@ static void broadcom_address(struct Core *core)
 
     if (!identity->addressValid)
     {
-        bringup_setup_done(core, SETUP_NOTHING);
+        bringup_setup_done(core, SETUP_CONTINUE);
         return;
     }
-
-    UBYTE *parameters = command_new(core, BROADCOM_WRITE_ADDRESS, CORE_ADDRESS_SIZE);
-
-    if (parameters == NULL)
-    {
-        bringup_setup_done(core, SETUP_FAILED);
-        return;
-    }
-    core_copy(parameters, identity->address, CORE_ADDRESS_SIZE);
-    command_send(core, broadcom_address_done, NULL);
+    bringup_command(core, BROADCOM_WRITE_ADDRESS, identity->address, CORE_ADDRESS_SIZE, broadcom_address_done);
 }
 
 /**
@@ -283,7 +296,7 @@ static void broadcom_baud_done(struct Core *core, APTR context, const struct Com
  * @core: the core
  * @next: what follows
  *
- * Where the transport has no speed to change, @next runs at once.
+ * Where the speed is not to be changed, @next runs at once.
  */
 static void broadcom_speed_up(struct Core *core, BroadcomNext next)
 {
@@ -295,19 +308,10 @@ static void broadcom_speed_up(struct Core *core, BroadcomNext next)
         return;
     }
 
-    struct BroadcomBaud *parameters = command_new(core, BROADCOM_SET_BAUD, sizeof(*parameters));
+    const struct BroadcomBaud parameters = {.baud = le32(baud)};
 
-    if (parameters == NULL)
-    {
-        bringup_setup_done(core, SETUP_FAILED);
-        return;
-    }
-    for (ULONG index = 0; index < sizeof(parameters->baud); index++)
-    {
-        parameters->baud[index] = (UBYTE)(baud >> (index * OCTET_BITS));
-    }
     core->broadcom.next = next;
-    command_send(core, broadcom_baud_done, NULL);
+    bringup_command(core, BROADCOM_SET_BAUD, &parameters, sizeof(parameters), broadcom_baud_done);
 }
 
 /**
@@ -325,7 +329,7 @@ static void broadcom_launched(APTR context)
  */
 static void broadcom_launch_wait(struct Core *core)
 {
-    timer_arm(&core->timers, &core->broadcom.timer, BROADCOM_LAUNCH_WAIT, broadcom_launched, core);
+    timer_arm(&core->timers, &core->bringup.timer, BROADCOM_LAUNCH_WAIT, broadcom_launched, core);
 }
 
 static void broadcom_record(struct Core *core);
@@ -372,19 +376,10 @@ static void broadcom_record(struct Core *core)
         return;
     }
 
-    const UBYTE *record = broadcom->file + broadcom->sent;
-    UWORD opcode = (UWORD)(record[0] | (record[1] << OCTET_BITS));
-    ULONG size = record[2];
-    UBYTE *parameters = command_new(core, opcode, size);
+    const struct HciCommandHeader *record = (const struct HciCommandHeader *)(broadcom->file + broadcom->sent);
 
-    if (parameters == NULL)
-    {
-        bringup_setup_done(core, SETUP_FAILED);
-        return;
-    }
-    core_copy(parameters, record + BROADCOM_RECORD_HEADER, size);
-    broadcom->sent += BROADCOM_RECORD_HEADER + size;
-    command_send(core, broadcom_record_done, NULL);
+    broadcom->sent += (ULONG)sizeof(*record) + record->length;
+    bringup_command(core, le16(record->opcode), record + 1, record->length, broadcom_record_done);
 }
 
 /**
@@ -410,7 +405,7 @@ static void broadcom_minidriver_done(struct Core *core, APTR context, const stru
         bringup_setup_done(core, SETUP_FAILED);
         return;
     }
-    timer_arm(&core->timers, &core->broadcom.timer, BROADCOM_MINIDRIVER_WAIT, broadcom_minidriver_waited, core);
+    timer_arm(&core->timers, &core->bringup.timer, BROADCOM_MINIDRIVER_WAIT, broadcom_minidriver_waited, core);
 }
 
 /**
@@ -419,12 +414,7 @@ static void broadcom_minidriver_done(struct Core *core, APTR context, const stru
  */
 static void broadcom_minidriver(struct Core *core)
 {
-    if (command_new(core, BROADCOM_DOWNLOAD_MINIDRIVER, 0) == NULL)
-    {
-        bringup_setup_done(core, SETUP_FAILED);
-        return;
-    }
-    command_send(core, broadcom_minidriver_done, NULL);
+    bringup_command(core, BROADCOM_DOWNLOAD_MINIDRIVER, NULL, 0, broadcom_minidriver_done);
 }
 
 /**

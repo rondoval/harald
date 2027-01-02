@@ -72,7 +72,7 @@ struct CommandQueue
 /* How a setup module ended. */
 enum SetupResult : UBYTE
 {
-    SETUP_NOTHING,  /* nothing was needed, or nothing could be done: go on */
+    SETUP_CONTINUE, /* the module is finished: go on with the next step */
     SETUP_LOADED,   /* firmware was loaded: bring the controller up again from Reset */
     SETUP_AGAIN,    /* the controller was changed: start again and run the module again */
     SETUP_FAILED,   /* the controller is in an unknown state */
@@ -97,7 +97,6 @@ typedef void (*BroadcomNext)(struct Core *core);
 /* The Broadcom module's state (setup_broadcom.c). */
 struct BroadcomSetup
 {
-    struct Timer  timer;  /* the waits around the download */
     const UBYTE  *file;   /* the patch file, the platform's memory */
     ULONG         length; /* its length */
     ULONG         sent;   /* octets of it sent as commands so far */
@@ -107,7 +106,6 @@ struct BroadcomSetup
 /* The Realtek module's state (setup_realtek.c). */
 struct RealtekSetup
 {
-    struct Timer  timer;        /* the wait after dropping loaded firmware */
     const UBYTE  *patch;        /* the patch inside the firmware file, the platform's memory */
     const UBYTE  *config;       /* the config file, or NULL */
     ULONG         patchLength;  /* the patch's length; its last four octets are replaced by the version */
@@ -124,10 +122,11 @@ struct RealtekSetup
 /* Bring-up (bringup.c). */
 struct Bringup
 {
-    const struct SetupModule *module;    /* the setup module chosen, NULL when none */
-    UBYTE                     step;      /* the step that runs */
-    UBYTE                     attempts;  /* bring-ups that failed in a row */
-    BOOL                      setupDone; /* firmware was loaded in this bring-up: do not run the module again */
+    const struct SetupModule *module;   /* the setup module chosen, NULL when none */
+    struct Timer              timer;    /* the wait under way: after Reset, or the setup module's */
+    UBYTE                     step;     /* the step that runs */
+    UBYTE                     attempts; /* bring-ups that failed in a row */
+    BOOL                      loaded;   /* firmware was loaded in this bring-up: do not choose the module again */
 };
 
 /* What the core knows about its controller. */
@@ -459,6 +458,7 @@ void command_event_status(struct Core *core, const UBYTE *parameters, ULONG leng
 /* bringup.c */
 void bringup_start(struct Core *core);
 void bringup_setup_done(struct Core *core, UBYTE result);
+void bringup_command(struct Core *core, UWORD opcode, CONST_APTR parameters, ULONG length, CommandDone done);
 void bringup_write_name(struct Core *core);
 void bringup_write_class(struct Core *core);
 void bringup_write_scan(struct Core *core);
@@ -468,6 +468,7 @@ extern const struct SetupModule setupRealtek;
 
 /* setup_broadcom.c */
 extern const struct SetupModule setupBroadcom;
+BOOL broadcom_needs_reset_wait(const struct Core *core);
 
 /* discovery.c */
 void discovery_reset(struct Core *core);

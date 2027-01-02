@@ -2,7 +2,7 @@
 
 Written by the suite's host tier (`run.sh host` rewrites it): every item the suite must cover, with the tests that cover it.
 
-**Uncovered: 0** of 271 items; known gaps: 0.
+**Uncovered: 0** of 272 items; known gaps: 0.
 
 ## core calls
 
@@ -11,11 +11,11 @@ Written by the suite's host tier (`run.sh host` rewrites it): every item the sui
 | core_size | `logic/test_bringup.py::test_a_controller_that_needs_no_setup_is_brought_up_one_command_at_a_time` |
 | core_init | `logic/test_bringup.py::test_a_controller_that_needs_no_setup_is_brought_up_one_command_at_a_time` |
 | core_start | `logic/test_bringup.py::test_a_controller_that_needs_no_setup_is_brought_up_one_command_at_a_time`, `logic/test_bringup.py::test_a_controller_that_was_given_up_can_be_started_again`, `logic/test_bringup.py::test_a_stop_during_the_bring_up_ends_it_and_a_start_while_stopping_is_ignored` |
-| core_stop | `logic/test_bringup.py::test_a_controller_that_does_not_answer_the_last_reset_is_down_after_a_second`, `logic/test_bringup.py::test_a_stop_during_the_bring_up_ends_it_and_a_start_while_stopping_is_ignored`, `logic/test_bringup.py::test_stopping_resets_the_controller_and_is_down_once_that_is_answered` |
+| core_stop | `logic/test_bringup.py::test_a_controller_that_does_not_answer_the_last_reset_is_down_after_a_second`, `logic/test_bringup.py::test_a_stop_during_the_bring_up_ends_it_and_a_start_while_stopping_is_ignored`, `logic/test_bringup.py::test_stopping_resets_the_controller_and_is_down_once_that_is_answered` and 1 more |
 | core_receive | `logic/test_bringup.py::test_a_controller_that_needs_no_setup_is_brought_up_one_command_at_a_time`, `logic/test_command.py::test_a_malformed_packet_is_dropped_whole`, `logic/test_command.py::test_a_second_command_is_not_sent_until_the_first_is_answered` and 1 more |
 | core_time | `logic/test_command.py::test_what_is_started_after_a_long_wait_is_timed_from_the_time_the_core_was_told` |
-| core_run | `logic/test_bringup.py::test_a_command_the_controller_does_not_answer_times_out_and_the_bring_up_starts_again`, `logic/test_bringup.py::test_a_controller_that_needs_no_setup_is_brought_up_one_command_at_a_time`, `logic/test_command.py::test_a_command_not_answered_times_out_and_the_queue_carries_on` and 5 more |
-| core_wait | `logic/test_bringup.py::test_a_command_the_controller_does_not_answer_times_out_and_the_bring_up_starts_again`, `logic/test_command.py::test_a_command_not_answered_times_out_and_the_queue_carries_on`, `logic/test_command.py::test_a_credit_in_time_ends_the_wait_for_one` and 6 more |
+| core_run | `logic/test_bringup.py::test_a_command_the_controller_does_not_answer_times_out_and_the_bring_up_starts_again`, `logic/test_bringup.py::test_a_controller_that_needs_no_setup_is_brought_up_one_command_at_a_time`, `logic/test_broadcom.py::test_after_reset_the_chip_is_given_time_before_its_next_command` and 6 more |
+| core_wait | `logic/test_bringup.py::test_a_command_the_controller_does_not_answer_times_out_and_the_bring_up_starts_again`, `logic/test_broadcom.py::test_after_reset_the_chip_is_given_time_before_its_next_command`, `logic/test_command.py::test_a_command_not_answered_times_out_and_the_queue_carries_on` and 7 more |
 | core_writable | `logic/test_command.py::test_a_packet_refused_after_an_answer_is_sent_when_the_transport_is_writable_again`, `logic/test_command.py::test_a_packet_the_transport_refuses_stays_queued_until_it_is_writable`, `logic/test_command.py::test_a_refused_packet_does_not_arm_the_command_timer` |
 | core_event | `logic/test_bringup.py::test_a_controller_that_needs_no_setup_is_brought_up_one_command_at_a_time` |
 | core_firmware_name | `logic/test_realtek.py::test_a_controller_with_realtek_s_company_identifier_is_recognised_without_the_usb_identity`, `logic/test_realtek.py::test_the_patch_and_the_config_are_downloaded_and_the_controller_is_brought_up_again`, `logic/test_realtek.py::test_the_usb_vendor_alone_selects_the_module_and_the_chip_names_the_files` |
@@ -66,7 +66,7 @@ Written by the suite's host tier (`run.sh host` rewrites it): every item the sui
 |---|---|
 | CORE_EVENT_STATE | `logic/test_bringup.py::test_a_controller_that_needs_no_setup_is_brought_up_one_command_at_a_time`, `logic/test_bringup.py::test_a_fatal_command_that_fails_starts_the_bring_up_again_and_the_third_failure_gives_up`, `logic/test_bringup.py::test_stopping_resets_the_controller_and_is_down_once_that_is_answered` and 4 more |
 | CORE_EVENT_FIRMWARE_WANTED | `logic/test_realtek.py::test_a_chip_with_a_security_key_is_given_no_config_file`, `logic/test_realtek.py::test_the_patch_and_the_config_are_downloaded_and_the_controller_is_brought_up_again` |
-| CORE_EVENT_FIRMWARE_DONE | `logic/test_realtek.py::test_a_download_the_controller_refuses_starts_the_bring_up_again_and_is_given_up_in_the_end`, `logic/test_realtek.py::test_the_patch_and_the_config_are_downloaded_and_the_controller_is_brought_up_again`, `logic/test_realtek.py::test_without_the_firmware_file_the_controller_runs_its_rom_code_and_is_marked` |
+| CORE_EVENT_FIRMWARE_DONE | `logic/test_broadcom.py::test_the_file_may_be_freed_when_the_controller_fails_while_it_is_sent`, `logic/test_realtek.py::test_a_download_the_controller_refuses_starts_the_bring_up_again_and_is_given_up_in_the_end`, `logic/test_realtek.py::test_the_patch_and_the_config_are_downloaded_and_the_controller_is_brought_up_again` and 1 more |
 | CORE_EVENT_DEVICE_FOUND | `logic/test_discovery.py::test_a_device_reported_with_a_name_after_it_was_found_without_one_is_changed`, `logic/test_discovery.py::test_a_discovery_remembers_32_devices_and_no_more`, `logic/test_discovery.py::test_an_extended_inquiry_result_reports_the_device_and_its_name` and 6 more |
 | CORE_EVENT_DEVICE_CHANGED | `logic/test_discovery.py::test_a_command_status_that_refuses_a_name_request_goes_on_to_the_next_device`, `logic/test_discovery.py::test_a_device_reported_with_a_name_after_it_was_found_without_one_is_changed`, `logic/test_discovery.py::test_a_name_event_without_the_name_changes_nothing_and_the_next_device_is_asked` and 4 more |
 | CORE_EVENT_DISCOVERY_DONE | `logic/test_discovery.py::test_a_cancel_not_answered_ends_the_discovery_after_the_command_timeout`, `logic/test_discovery.py::test_a_cancel_the_controller_refuses_with_command_disallowed_ends_the_discovery_all_the_same`, `logic/test_discovery.py::test_a_controller_reset_ends_a_discovery_and_the_controller_is_brought_up_again` and 16 more |
@@ -91,7 +91,7 @@ Written by the suite's host tier (`run.sh host` rewrites it): every item the sui
 |---|---|
 | HCI_EVENT_COMMAND_COMPLETE | `logic/test_bringup.py::test_a_controller_that_needs_no_setup_is_brought_up_one_command_at_a_time`, `logic/test_command.py::test_a_command_complete_without_return_parameters_is_a_failure_of_the_command`, `logic/test_command.py::test_a_malformed_packet_is_dropped_whole` and 5 more |
 | HCI_EVENT_COMMAND_STATUS | `logic/test_command.py::test_a_command_status_completes_a_command_as_a_command_complete_does`, `logic/test_command.py::test_a_command_status_that_refuses_the_command_completes_it_too`, `logic/test_command.py::test_a_malformed_packet_is_dropped_whole` and 1 more |
-| HCI_EVENT_HARDWARE_ERROR | `logic/test_command.py::test_a_hardware_error_before_the_start_is_ignored`, `logic/test_command.py::test_a_hardware_error_forgets_the_commands_queued`, `logic/test_command.py::test_a_hardware_error_while_running_brings_the_controller_up_again` and 5 more |
+| HCI_EVENT_HARDWARE_ERROR | `logic/test_broadcom.py::test_the_file_may_be_freed_when_the_controller_fails_while_it_is_sent`, `logic/test_command.py::test_a_hardware_error_before_the_start_is_ignored`, `logic/test_command.py::test_a_hardware_error_forgets_the_commands_queued` and 6 more |
 | HCI_EVENT_NUMBER_OF_COMPLETED_PACKETS | `logic/test_acl.py::test_a_completion_count_beyond_the_pool_does_not_grow_it`, `logic/test_acl.py::test_a_completion_count_larger_than_what_the_link_has_outstanding_is_cut_to_it`, `logic/test_acl.py::test_a_completion_for_an_unknown_handle_is_ignored` and 8 more |
 | HCI_EVENT_REMOTE_FEATURES_COMPLETE | `logic/test_acl.py::test_a_channel_opened_before_the_features_are_in_waits_for_them`, `logic/test_acl.py::test_a_connection_that_comes_up_has_its_supported_features_read_with_its_handle`, `logic/test_acl.py::test_a_failing_supported_features_status_still_lets_channels_start` and 4 more |
 | HCI_EVENT_REMOTE_EXTENDED_FEATURES_COMPLETE | `logic/test_acl.py::test_a_failing_extended_features_status_still_lets_channels_start`, `logic/test_acl.py::test_a_refused_extended_features_command_lets_channels_start`, `logic/test_acl.py::test_no_answer_to_the_extended_features_read_lets_channels_start_after_4_seconds` and 2 more |
@@ -122,7 +122,7 @@ Written by the suite's host tier (`run.sh host` rewrites it): every item the sui
 
 | Item | Tests |
 |---|---|
-| HCI_RESET | `logic/test_bringup.py::test_a_fatal_command_that_fails_starts_the_bring_up_again_and_the_third_failure_gives_up` |
+| HCI_RESET | `logic/test_bringup.py::test_a_fatal_command_that_fails_starts_the_bring_up_again_and_the_third_failure_gives_up`, `logic/test_broadcom.py::test_after_reset_the_chip_is_given_time_before_its_next_command` |
 | HCI_READ_LOCAL_VERSION_INFORMATION | `logic/test_bringup.py::test_a_fatal_command_that_fails_starts_the_bring_up_again_and_the_third_failure_gives_up`, `logic/test_bringup.py::test_a_return_shorter_than_the_command_s_is_a_failure` |
 | HCI_READ_LOCAL_SUPPORTED_COMMANDS | `logic/test_bringup.py::test_a_1_1_controller_is_asked_neither_for_its_commands_nor_given_an_event_mask`, `logic/test_bringup.py::test_an_optional_command_that_fails_is_passed_over` |
 | HCI_READ_LOCAL_SUPPORTED_FEATURES | `logic/test_bringup.py::test_a_controller_without_br_edr_is_not_brought_up`, `logic/test_bringup.py::test_a_fatal_command_that_fails_starts_the_bring_up_again_and_the_third_failure_gives_up` |
@@ -366,6 +366,7 @@ Written by the suite's host tier (`run.sh host` rewrites it): every item the sui
 | ring_put | `logic/test_transport.py::test_packets_come_out_of_the_ring_whole_and_in_the_order_they_went_in` |
 | ring_next | `logic/test_transport.py::test_packets_come_out_of_the_ring_whole_and_in_the_order_they_went_in` |
 | ring_take | `logic/test_transport.py::test_packets_come_out_of_the_ring_whole_and_in_the_order_they_went_in` |
-| board_find | `logic/test_board.py::test_the_cm4_s_controller_is_found_whether_or_not_emu68_marks_its_own_pins` |
-| board_pins | `logic/test_board.py::test_the_cm4_s_pins_are_set_and_no_register_of_emu68_s_is_touched` |
-| board_power | `logic/test_board.py::test_the_power_line_is_the_expander_s_and_follows_its_polarity` |
+| board_find | `logic/test_board.py::test_the_cm4_s_controller_is_found_whether_or_not_emu68_marks_its_own_pins`, `logic/test_board.py::test_the_pi_5_s_controller_is_found_on_emu68_26_0_and_on_those_with_a_guest_tree` |
+| board_take_pin | `logic/test_board.py::test_the_pi_5_s_controller_is_found_on_emu68_26_0_and_on_those_with_a_guest_tree` |
+| board_set_pins | `logic/test_board.py::test_the_cm4_s_pins_are_set_and_no_register_of_emu68_s_is_touched`, `logic/test_board.py::test_the_pi_5_s_pins_are_set_where_the_chip_s_stepping_has_them` |
+| board_power | `logic/test_board.py::test_the_pi_5_s_power_line_is_its_gpio_block_s_and_no_other_line_changes`, `logic/test_board.py::test_the_power_line_is_the_expander_s_and_follows_its_polarity` |

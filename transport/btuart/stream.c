@@ -152,11 +152,15 @@ void stream_pump(struct BtuartUnit *unit)
  * @flags: enum UartLineFlag
  *
  * Octets that had arrived without making a whole packet are dropped, and
- * the framer starts at a packet boundary. Interrupts are disabled by the
- * caller.
+ * the framer starts at a packet boundary. A line whose stream was lost
+ * stays stopped. Interrupts are disabled by the caller.
  */
 void stream_restart(struct BtuartUnit *unit, ULONG baud, UWORD flags)
 {
+    if (unit->gone)
+    {
+        return;
+    }
     unit->uart.ops->line(&unit->uart, baud, flags);
     unit->busy = FALSE;
     h4_reset(&unit->framer);
@@ -166,13 +170,15 @@ void stream_restart(struct BtuartUnit *unit, ULONG baud, UWORD flags)
  * stream_give_up() - The stream is lost: the controller is gone until the unit is opened again.
  * @unit: the unit
  *
- * Every waiting request fails, and the UART is stopped.
+ * Every waiting request fails, packets not sent yet are dropped, and the
+ * UART is stopped.
  */
 static void stream_give_up(struct BtuartUnit *unit)
 {
     unit->gone = TRUE;
     unit->uart.ops->stop(&unit->uart);
     unit->busy = FALSE;
+    ring_clear(&unit->outgoing);
     stream_end_all(unit, &unit->reads, HCITERR_GONE);
     stream_end_all(unit, &unit->writes, HCITERR_GONE);
 }

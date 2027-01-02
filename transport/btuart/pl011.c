@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /*
  * pl011.c - the back end for the ARM PrimeCell UART (PL011), the UART the
- * Raspberry Pi 4 and the Compute Module 4 wire to their Bluetooth
+ * Raspberry Pi 4 and the Compute Module 4 wire to their wireless
  * controller. Written from ARM's Technical Reference Manual (DDI 0183).
  *
  * Octets are moved by the interrupt: sixteen fit the transmit FIFO, and
@@ -12,8 +12,6 @@
  * it for the time of four characters. With flow control on, the UART itself
  * drops RTS at that same half, so a late interrupt loses nothing.
  */
-
-#include <iomem.h>
 
 #include "transport/btuart/uart.h"
 
@@ -91,21 +89,10 @@ enum Pl011Interrupt : ULONG
 };
 
 #define PL011_INT_RECEIVE (PL011_INT_RX | PL011_INT_TIMEOUT | PL011_INT_OVERRUN)
+#define PL011_DIVISOR_SCALE 4u          /* the divisor, in 64ths, is this many clocks over the speed: 64 / 16 */
 #define PL011_DIVISOR_FRACTION_BITS 6u  /* the divisor has six bits of fraction */
 #define PL011_DIVISOR_FRACTION_MASK 0x3Fu /* those bits */
 #define PL011_BUSY_POLLS 2000u          /* how often the last octet is looked for before the UART is stopped anyway */
-
-/**
- * pl011_register() - Where one of the UART's registers is.
- * @uart: the UART
- * @offset: an enum Pl011Register
- *
- * Return: its address.
- */
-static inline APTR pl011_register(const struct Uart *uart, ULONG offset)
-{
-    return (UBYTE *)uart->registers + offset;
-}
 
 /**
  * pl011_control() - The control register's value for the UART's state.
@@ -140,11 +127,11 @@ static BOOL pl011_fill(struct Uart *uart)
 {
     while (uart->left != 0)
     {
-        if (mmio_read32(pl011_register(uart, PL011_FR)) & PL011_FR_TXFF)
+        if (uart_read(uart, PL011_FR) & PL011_FR_TXFF)
         {
             return TRUE;
         }
-        mmio_write32(*uart->sending, pl011_register(uart, PL011_DR));
+        uart_write(uart, PL011_DR, *uart->sending);
         uart->sending++;
         uart->left--;
     }
@@ -160,17 +147,17 @@ static BOOL pl011_fill(struct Uart *uart)
  */
 static void pl011_stop(struct Uart *uart)
 {
-    mmio_write32(0, pl011_register(uart, PL011_IMSC));
+    uart_write(uart, PL011_IMSC, 0);
     for (ULONG poll = 0; poll < PL011_BUSY_POLLS; poll++)
     {
-        if (!(mmio_read32(pl011_register(uart, PL011_FR)) & PL011_FR_BUSY))
+        if (!(uart_read(uart, PL011_FR) & PL011_FR_BUSY))
         {
             break;
         }
     }
-    mmio_write32(0, pl011_register(uart, PL011_CR));
-    mmio_write32(0, pl011_register(uart, PL011_LCRH));
-    mmio_write32(PL011_INT_ALL, pl011_register(uart, PL011_ICR));
+    uart_write(uart, PL011_CR, 0);
+    uart_write(uart, PL011_LCRH, 0);
+    uart_write(uart, PL011_ICR, PL011_INT_ALL);
     uart->left = 0;
 }
 
@@ -185,7 +172,7 @@ static void pl011_stop(struct Uart *uart)
  */
 static void pl011_line(struct Uart *uart, ULONG baud, UWORD flags)
 {
-    ULONG divisor = (uart->clock * 8u / baud + 1u) / 2u;
+    ULONG divisor = (uart->clock * (PL011_DIVISOR_SCALE * 2u) / baud + 1u) / 2u;
     ULONG format = PL011_LCRH_WLEN8 | PL011_LCRH_FEN;
 
     if (flags & UART_LINE_EVEN_PARITY)
@@ -194,12 +181,12 @@ static void pl011_line(struct Uart *uart, ULONG baud, UWORD flags)
     }
     pl011_stop(uart);
     uart->flags = flags;
-    mmio_write32(divisor >> PL011_DIVISOR_FRACTION_BITS, pl011_register(uart, PL011_IBRD));
-    mmio_write32(divisor & PL011_DIVISOR_FRACTION_MASK, pl011_register(uart, PL011_FBRD));
-    mmio_write32(format, pl011_register(uart, PL011_LCRH));
-    mmio_write32(PL011_IFLS_TX_EIGHTH | PL011_IFLS_RX_HALF, pl011_register(uart, PL011_IFLS));
-    mmio_write32(PL011_INT_RECEIVE, pl011_register(uart, PL011_IMSC));
-    mmio_write32(pl011_control(uart), pl011_register(uart, PL011_CR));
+    uart_write(uart, PL011_IBRD, divisor >> PL011_DIVISOR_FRACTION_BITS);
+    uart_write(uart, PL011_FBRD, divisor & PL011_DIVISOR_FRACTION_MASK);
+    uart_write(uart, PL011_LCRH, format);
+    uart_write(uart, PL011_IFLS, PL011_IFLS_TX_EIGHTH | PL011_IFLS_RX_HALF);
+    uart_write(uart, PL011_IMSC, PL011_INT_RECEIVE);
+    uart_write(uart, PL011_CR, pl011_control(uart));
 }
 
 /**
@@ -210,7 +197,7 @@ static void pl011_line(struct Uart *uart, ULONG baud, UWORD flags)
 static void pl011_hold(struct Uart *uart, BOOL held)
 {
     uart->held = held;
-    mmio_write32(pl011_control(uart), pl011_register(uart, PL011_CR));
+    uart_write(uart, PL011_CR, pl011_control(uart));
 }
 
 /**
@@ -230,7 +217,7 @@ static BOOL pl011_send(struct Uart *uart, const UBYTE *data, ULONG length)
     {
         return TRUE;
     }
-    mmio_set32(pl011_register(uart, PL011_IMSC), PL011_INT_TX);
+    uart_write(uart, PL011_IMSC, uart_read(uart, PL011_IMSC) | PL011_INT_TX);
 
     return FALSE;
 }
@@ -251,9 +238,9 @@ static ULONG pl011_drain(struct Uart *uart, UBYTE *received, ULONG room, ULONG *
     ULONG events = 0;
     ULONG stored = 0;
 
-    while (stored < room && !(mmio_read32(pl011_register(uart, PL011_FR)) & PL011_FR_RXFE))
+    while (stored < room && !(uart_read(uart, PL011_FR) & PL011_FR_RXFE))
     {
-        ULONG data = mmio_read32(pl011_register(uart, PL011_DR));
+        ULONG data = uart_read(uart, PL011_DR);
 
         if (data & PL011_DR_OVERRUN)
         {
@@ -286,7 +273,7 @@ static ULONG pl011_drain(struct Uart *uart, UBYTE *received, ULONG room, ULONG *
  */
 static ULONG pl011_service(struct Uart *uart, UBYTE *received, ULONG room, ULONG *count)
 {
-    ULONG asserted = mmio_read32(pl011_register(uart, PL011_MIS));
+    ULONG asserted = uart_read(uart, PL011_MIS);
     ULONG events = UART_EVENT_MINE;
 
     *count = 0;
@@ -296,12 +283,12 @@ static ULONG pl011_service(struct Uart *uart, UBYTE *received, ULONG room, ULONG
     }
     if (asserted & PL011_INT_RECEIVE)
     {
-        mmio_write32(asserted & (PL011_INT_TIMEOUT | PL011_INT_OVERRUN), pl011_register(uart, PL011_ICR));
+        uart_write(uart, PL011_ICR, asserted & (PL011_INT_TIMEOUT | PL011_INT_OVERRUN));
         events |= pl011_drain(uart, received, room, count);
     }
     if ((asserted & PL011_INT_TX) && !pl011_fill(uart))
     {
-        mmio_clear32(pl011_register(uart, PL011_IMSC), PL011_INT_TX);
+        uart_write(uart, PL011_IMSC, uart_read(uart, PL011_IMSC) & ~(ULONG)PL011_INT_TX);
         events |= UART_EVENT_SENT;
     }
 
@@ -314,9 +301,9 @@ static ULONG pl011_service(struct Uart *uart, UBYTE *received, ULONG room, ULONG
  *
  * Return: TRUE when no buffer is being sent, the FIFO is empty and no octet is on its way out.
  */
-static BOOL pl011_idle(const struct Uart *uart)
+static BOOL pl011_idle(struct Uart *uart)
 {
-    ULONG flags = mmio_read32(pl011_register(uart, PL011_FR));
+    ULONG flags = uart_read(uart, PL011_FR);
 
     return (BOOL)(uart->left == 0 && (flags & PL011_FR_TXFE) && !(flags & PL011_FR_BUSY));
 }

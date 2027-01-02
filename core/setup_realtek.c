@@ -134,7 +134,7 @@ static ULONG realtek_chip(const struct Core *core)
 static void realtek_degraded(struct Core *core)
 {
     core->adapter.degraded |= CORE_DEGRADED_FIRMWARE;
-    bringup_setup_done(core, SETUP_NOTHING);
+    bringup_setup_done(core, SETUP_CONTINUE);
 }
 
 /**
@@ -152,27 +152,6 @@ static void realtek_want(struct Core *core, const char *suffix)
 }
 
 /**
- * realtek_same() - Compare octets.
- * @left: one run
- * @right: the other
- * @length: their length
- *
- * Return: TRUE when they are equal.
- */
-static BOOL realtek_same(const UBYTE *left, const UBYTE *right, ULONG length)
-{
-    for (ULONG index = 0; index < length; index++)
-    {
-        if (left[index] != right[index])
-        {
-            return FALSE;
-        }
-    }
-
-    return TRUE;
-}
-
-/**
  * realtek_project() - Read the project ID from a firmware file's trailer.
  * @data: the file
  * @length: its length
@@ -186,7 +165,7 @@ static BOOL realtek_same(const UBYTE *left, const UBYTE *right, ULONG length)
 static LONG realtek_project(const UBYTE *data, ULONG length)
 {
     if (length < sizeof(signatureEnd) ||
-        !realtek_same(data + length - sizeof(signatureEnd), signatureEnd, sizeof(signatureEnd)))
+        !core_same_octets(data + length - sizeof(signatureEnd), signatureEnd, sizeof(signatureEnd)))
     {
         return -1;
     }
@@ -257,7 +236,7 @@ static BOOL realtek_find_patch(struct Core *core, const UBYTE *data, ULONG lengt
 
     reader_init(&reader, data, length);
     if (reader_left(&reader) < REALTEK_SIGNATURE_SIZE ||
-        !realtek_same(reader_bytes(&reader, REALTEK_SIGNATURE_SIZE), signatureFile, REALTEK_SIGNATURE_SIZE))
+        !core_same_octets(reader_bytes(&reader, REALTEK_SIGNATURE_SIZE), signatureFile, REALTEK_SIGNATURE_SIZE))
     {
         return FALSE;
     }
@@ -384,8 +363,7 @@ static void realtek_download(struct Core *core)
  * @length: its length
  *
  * First the firmware file, then, unless the chip has a security key, the
- * config file; then the download starts. A file that arrives while the
- * download runs is not looked at.
+ * config file; then the download starts.
  */
 static void realtek_firmware(struct Core *core, const UBYTE *data, ULONG length)
 {
@@ -454,16 +432,7 @@ static void realtek_rom_version_done(struct Core *core, APTR context, const stru
         return;
     }
     core->realtek.romVersion = result->parameters[1];
-
-    UBYTE *parameters = command_new(core, REALTEK_READ_REGISTER, sizeof(registerKeyId));
-
-    if (parameters == NULL)
-    {
-        bringup_setup_done(core, SETUP_FAILED);
-        return;
-    }
-    core_copy(parameters, registerKeyId, sizeof(registerKeyId));
-    command_send(core, realtek_key_done, NULL);
+    bringup_command(core, REALTEK_READ_REGISTER, registerKeyId, sizeof(registerKeyId), realtek_key_done);
 }
 
 /**
@@ -492,7 +461,7 @@ static void realtek_drop(struct Core *core)
     command_set_unanswered(core);
     command_send(core, NULL, NULL);
     core->realtek.dropped = TRUE;
-    timer_arm(&core->timers, &core->realtek.timer, REALTEK_DROP_WAIT, realtek_dropped, core);
+    timer_arm(&core->timers, &core->bringup.timer, REALTEK_DROP_WAIT, realtek_dropped, core);
 }
 
 /**
@@ -510,7 +479,7 @@ static void realtek_start(struct Core *core)
     {
         if (core->realtek.dropped)
         {
-            bringup_setup_done(core, SETUP_NOTHING);
+            bringup_setup_done(core, SETUP_CONTINUE);
         }
         else
         {
@@ -519,12 +488,7 @@ static void realtek_start(struct Core *core)
         return;
     }
     core->realtek.chip = (UBYTE)chip;
-    if (command_new(core, REALTEK_READ_ROM_VERSION, 0) == NULL)
-    {
-        bringup_setup_done(core, SETUP_FAILED);
-        return;
-    }
-    command_send(core, realtek_rom_version_done, NULL);
+    bringup_command(core, REALTEK_READ_ROM_VERSION, NULL, 0, realtek_rom_version_done);
 }
 
 const struct SetupModule setupRealtek = {

@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/*
+ * power-other.dts - no board: the CM4 with the controller's power on GPIO 40, which the device does not drive.
+ */
+/include/ "cm4-guest.dts"
+
+/ {
+	soc {
+		serial@7e201000 {
+			bluetooth {
+				shutdown-gpios = <0x07 40 0>;   /* the chip's GPIOs, line, active high */
+			};
+		};
+	};
+};

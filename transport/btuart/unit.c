@@ -23,33 +23,25 @@
 #define UNIT_DRAIN_WAIT 2000u    /* milliseconds packets may take to leave before the line changes */
 
 /**
- * unit_sleep() - Wait on the caller's task.
- * @unit: the unit
- * @milliseconds: how long
- */
-static void unit_sleep(struct BtuartUnit *unit, ULONG milliseconds)
-{
-    struct drv_timer timer;
-
-    if (drv_timer_open(&timer, unit->base->sysBase))
-    {
-        drv_timer_sleep_ms(&timer, milliseconds);
-        drv_timer_close(&timer);
-    }
-}
-
-/**
  * unit_power_up() - Switch the controller off and on, the line at its power-up settings.
  * @unit: the unit
  *
  * While the controller starts, the line is held: RTS de-asserted and flow
  * control off, as this chip family wants. Packets not sent or not read yet
  * are dropped; writes that wait are replied as taken.
+ *
+ * Return: FALSE, nothing changed, when there is no timer for the waits.
  */
-static void unit_power_up(struct BtuartUnit *unit)
+static BOOL unit_power_up(struct BtuartUnit *unit)
 {
     struct ExecBase *SysBase = unit->base->sysBase;
+    const struct Board *board = &unit->base->board;
+    struct drv_timer timer;
 
+    if (!drv_timer_open(&timer, SysBase))
+    {
+        return FALSE;
+    }
     Disable();
     unit->uart.ops->hold(&unit->uart, TRUE);
     stream_restart(unit, UNIT_BAUD_START, UART_LINE_FLOW_CONTROL);
@@ -58,16 +50,19 @@ static void unit_power_up(struct BtuartUnit *unit)
     stream_end_all(unit, &unit->writes, 0);
     Enable();
 
-    board_power(&unit->base->board, FALSE);
-    unit_sleep(unit, UNIT_POWER_OFF_WAIT);
-    board_power(&unit->base->board, TRUE);
-    unit_sleep(unit, UNIT_POWER_ON_WAIT);
+    board_power(SysBase, board, FALSE);
+    drv_timer_sleep_ms(&timer, UNIT_POWER_OFF_WAIT);
+    board_power(SysBase, board, TRUE);
+    drv_timer_sleep_ms(&timer, UNIT_POWER_ON_WAIT);
+    drv_timer_close(&timer);
 
     Disable();
     stream_restart(unit, UNIT_BAUD_START, UART_LINE_FLOW_CONTROL);
     unit->uart.ops->hold(&unit->uart, FALSE);
     unit->fresh = TRUE;
     Enable();
+
+    return TRUE;
 }
 
 /**
@@ -121,33 +116,73 @@ void unit_set_line(struct BtuartUnit *unit, ULONG baud, UWORD flags)
  *
  * A controller that was switched on and has been sent nothing since is as
  * a power cycle leaves it: only the line is set again.
+ *
+ * Return: FALSE, nothing changed, when there is no timer for the waits.
  */
-void unit_power_cycle(struct BtuartUnit *unit)
+BOOL unit_power_cycle(struct BtuartUnit *unit)
 {
     struct ExecBase *SysBase = unit->base->sysBase;
 
     if (!unit->fresh)
     {
-        unit_power_up(unit);
-        return;
+        return unit_power_up(unit);
     }
     Disable();
     stream_restart(unit, UNIT_BAUD_START, UART_LINE_FLOW_CONTROL);
     Enable();
+
+    return TRUE;
+}
+
+/**
+ * unit_add_server() - Install the interrupt server on the UART's interrupt.
+ * @unit: the unit
+ *
+ * Return: FALSE when the interrupt cannot be had.
+ */
+static BOOL unit_add_server(struct BtuartUnit *unit)
+{
+    struct BtuartBase *base = unit->base;
+    struct ExecBase *SysBase = base->sysBase;
+
+    unit->interrupt.is_Node.ln_Type = NT_INTERRUPT;
+    unit->interrupt.is_Node.ln_Name = (char *)base->device.dd_Library.lib_Node.ln_Name;
+    unit->interrupt.is_Data = unit;
+    unit->interrupt.is_Code = (APTR)btuart_interrupt;
+    LONG error = int_line_resolve(&base->interrupts, OpenResource((CONST_STRPTR) "devicetree.resource"),
+                                  &base->board.interrupt, &unit->interruptLine);
+    if (error == INTERR_OK)
+    {
+        error = int_line_add_server(&base->interrupts, &unit->interruptLine, &unit->interrupt);
+    }
+    if (error != INTERR_OK)
+    {
+        Kprintf("[btuart] the UART's interrupt cannot be had: error %ld\n", error);
+    }
+
+    return (BOOL)(error == INTERR_OK);
 }
 
 /**
  * unit_open() - Start the unit: the UART, its interrupt and the controller.
  * @unit: the unit, closed
  *
- * Return: FALSE without memory or without the interrupt.
+ * The UART stays stopped until its interrupt server is there.
+ *
+ * Return: FALSE without the UART's pins, memory, the interrupt or a timer.
  */
 BOOL unit_open(struct BtuartUnit *unit)
 {
     struct BtuartBase *base = unit->base;
+    const struct Board *board = &base->board;
     struct ExecBase *SysBase = base->sysBase;
 
-    unit->storage = AllocMem(BTUART_RECEIVED_SIZE + BTUART_OUTGOING_SIZE, MEMF_PUBLIC);
+    if (!board_set_pins(SysBase, board))
+    {
+        Kprintf("[btuart] the pin controller's registers are not as expected\n");
+        return FALSE;
+    }
+    unit->storage = AllocMem(BTUART_STORAGE_SIZE, MEMF_PUBLIC);
     if (unit->storage == NULL)
     {
         return FALSE;
@@ -156,41 +191,32 @@ BOOL unit_open(struct BtuartUnit *unit)
     ring_init(&unit->outgoing, unit->storage + BTUART_RECEIVED_SIZE, BTUART_OUTGOING_SIZE);
     _NewMinList(&unit->reads);
     _NewMinList(&unit->writes);
-    h4_init(&unit->framer, base->board.extras, base->board.extraCount, stream_packet, unit);
+    h4_init(&unit->framer, board->extras, board->extraCount, stream_packet, unit);
     unit->stats = (struct HciTransportStats){0};
     unit->gone = FALSE;
     unit->busy = FALSE;
-    unit->uart.ops = base->board.uartOps;
-    unit->uart.registers = base->board.uartRegisters;
-    unit->uart.clock = base->board.uartClock;
-    unit->uart.left = 0;
-    unit->uart.held = TRUE;
+    unit->uart = (struct Uart){
+        .ops = board->uartOps,
+        .registers = board->uartRegisters,
+        .clock = board->uartClock,
+        .held = TRUE,
+    };
 
     Disable();
-    board_pins(&base->board);
-    unit->uart.ops->line(&unit->uart, UNIT_BAUD_START, UART_LINE_FLOW_CONTROL);
+    unit->uart.ops->stop(&unit->uart);
     Enable();
-
-    unit->interrupt.is_Node.ln_Type = NT_INTERRUPT;
-    unit->interrupt.is_Node.ln_Name = (char *)base->device.dd_Library.lib_Node.ln_Name;
-    unit->interrupt.is_Data = unit;
-    unit->interrupt.is_Code = (APTR)btuart_interrupt;
-    LONG error = int_line_resolve(&base->interrupts, OpenResource((CONST_STRPTR) "devicetree.resource"),
-                                  &base->board.interrupt, &unit->line);
-    if (error == INTERR_OK)
+    if (!unit_add_server(unit))
     {
-        error = int_line_add_server(&base->interrupts, &unit->line, &unit->interrupt);
-    }
-    if (error != INTERR_OK)
-    {
-        Kprintf("[btuart] the UART's interrupt cannot be had: error %ld\n", error);
-        unit->uart.ops->stop(&unit->uart);
-        FreeMem(unit->storage, BTUART_RECEIVED_SIZE + BTUART_OUTGOING_SIZE);
+        FreeMem(unit->storage, BTUART_STORAGE_SIZE);
+        unit->storage = NULL;
         return FALSE;
     }
-    unit->serving = TRUE;
     unit->open = TRUE;
-    unit_power_up(unit);
+    if (!unit_power_up(unit))
+    {
+        unit_close(unit);
+        return FALSE;
+    }
 
     return TRUE;
 }
@@ -213,13 +239,9 @@ void unit_close(struct BtuartUnit *unit)
     stream_end_all(unit, &unit->reads, IOERR_ABORTED);
     stream_end_all(unit, &unit->writes, IOERR_ABORTED);
     Enable();
-    if (unit->serving)
-    {
-        int_line_rem_server(&base->interrupts, &unit->line, &unit->interrupt);
-        unit->serving = FALSE;
-    }
-    board_power(&base->board, FALSE);
-    FreeMem(unit->storage, BTUART_RECEIVED_SIZE + BTUART_OUTGOING_SIZE);
+    int_line_rem_server(&base->interrupts, &unit->interruptLine, &unit->interrupt);
+    board_power(SysBase, &base->board, FALSE);
+    FreeMem(unit->storage, BTUART_STORAGE_SIZE);
     unit->storage = NULL;
     unit->open = FALSE;
     if (unit->gone && unit->relists < BTUART_RELISTS_MAX)
