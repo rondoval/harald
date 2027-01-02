@@ -84,11 +84,12 @@ after its step. The `service` fixture runs it; `logic/servicesupport.py` has the
 scripts that take a sink to a stream and to its volume.
 
 `logic/board.c` is LogicBoard: what `btuart.device` takes from the device tree
-(`transport/btuart/board.c`, `bcm2712.c`), and what it writes to the pin controller and asks of
+(`transport/btuart/board.c`, `bcm2835.c`, `bcm2712.c`), and what it writes to the pin controller and asks of
 `mailbox.resource`. It runs under vamos only, as `board.c` talks to exec and the two resources. The
 harness serves the tree. The CM4's, a Pi 3's and a Pi 5's, each in today's form and as an Emu68
 that follows the device tree contract gives it, are emu68-common's; `trees/` holds our own, each
-the CM4's or the Pi 5's with one thing changed. `test_board.py` has the `board` fixture and the expected values.
+the CM4's or the Pi 5's with a few things changed. `test_board.py` has the `board` fixture and the
+expected values.
 
 `logic/uart.c` is LogicUart: `btuart.device`'s back end for the 16550 (`transport/btuart/ns16550.c`) over
 a model of that UART. `test_uart.py` has the `uart` fixture. The back end for the PL011 (`pl011.c`) has no

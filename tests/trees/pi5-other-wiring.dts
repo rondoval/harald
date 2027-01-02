@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/*
+ * pi5-other-wiring.dts - no board: the Pi 5 with a controller that is on while line 33 of the GPIO block is low, a
+ * pull-down on GPIO 24, and a function on GPIO 29 that the device does not know.
+ */
+/include/ "pi5-guest.dts"
+
+/ {
+	soc@107c000000 {
+		serial@7d50c000 {
+			bluetooth {
+				shutdown-gpios = <0x1b 33 1>;   /* the GPIO block, line, active low */
+			};
+		};
+		pinctrl@7d504100 {
+			uarta_24_pins {
+				pin_rts {
+					/delete-property/ bias-disable;
+					bias-pull-down;
+				};
+			};
+			bt_shutdown_pins {
+				function = "tsio";
+			};
+		};
+	};
+};

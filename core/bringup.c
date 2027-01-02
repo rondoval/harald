@@ -35,6 +35,8 @@ enum BringupFlag : UBYTE
     BRINGUP_SETUP = 1u << 1, /* not a command: the setup module runs here */
 };
 
+#define BRINGUP_ANY 0u /* a step's feature: it needs none */
+
 /* One step: a command, when it is sent and what is done with its answer. */
 struct BringupStep
 {
@@ -42,7 +44,8 @@ struct BringupStep
     UBYTE length;                                                     /* its parameters' length */
     UBYTE returned;                                                   /* the fewest return octets a success has */
     UBYTE flags;                                                      /* enum BringupFlag */
-    BOOL (*wanted)(const struct Core *core);                          /* NULL: always */
+    UBYTE feature;                                                    /* the enum HciFeature it needs, or BRINGUP_ANY */
+    BOOL (*wanted)(const struct Core *core);                          /* what else it needs; NULL: nothing */
     void (*build)(const struct Core *core, UBYTE *parameters);        /* NULL: no parameters */
     BOOL (*result)(struct Core *core, const UBYTE *returned);         /* NULL: nothing to keep; FALSE: unusable */
 };
@@ -70,12 +73,15 @@ static BOOL result_version(struct Core *core, const UBYTE *returned)
 }
 
 /**
- * wanted_commands() - Read Local Supported Commands exists from version 1.2.
+ * wanted_from_1_2() - Steps a 1.1 controller is spared.
  * @core: the core
+ *
+ * Read Local Supported Commands exists from version 1.2, and some 1.1
+ * controllers reject any event mask.
  *
  * Return: TRUE when the controller is newer than 1.1.
  */
-static BOOL wanted_commands(const struct Core *core)
+static BOOL wanted_from_1_2(const struct Core *core)
 {
     return (BOOL)(core->adapter.hciVersion > HCI_VERSION_1_1);
 }
@@ -110,17 +116,6 @@ static BOOL result_features(struct Core *core, const UBYTE *returned)
     core_copy(core->adapter.features[0], features->features, HCI_FEATURES_SIZE);
 
     return (BOOL)!core_has_feature(core, HCI_FEATURE_BREDR_NOT_SUPPORTED);
-}
-
-/**
- * wanted_extended_features() - Whether the controller has feature pages past 0.
- * @core: the core
- *
- * Return: TRUE when it has.
- */
-static BOOL wanted_extended_features(const struct Core *core)
-{
-    return core_has_feature(core, HCI_FEATURE_EXTENDED_FEATURES);
 }
 
 /**
@@ -197,17 +192,6 @@ static void mask_set(UBYTE *mask, ULONG bit)
 }
 
 /**
- * wanted_le() - The LE steps run on a controller that does LE.
- * @core: the core
- *
- * Return: TRUE when the controller has the feature.
- */
-static BOOL wanted_le(const struct Core *core)
-{
-    return core_has_feature(core, HCI_FEATURE_LE);
-}
-
-/**
  * build_le_host() - Write LE Host Support: on.
  * @core: the core
  * @parameters: struct HciWriteLeHostSupport
@@ -252,17 +236,6 @@ static void build_le_event_mask(const struct Core *core, UBYTE *parameters)
 }
 
 /**
- * wanted_event_mask() - Set Event Mask is not sent to a 1.1 controller: some reject any mask.
- * @core: the core
- *
- * Return: TRUE from version 1.2.
- */
-static BOOL wanted_event_mask(const struct Core *core)
-{
-    return (BOOL)(core->adapter.hciVersion >= HCI_VERSION_1_2);
-}
-
-/**
  * build_event_mask() - The events wanted: the base, and those the features add.
  * @core: the core
  * @parameters: the Event_Mask
@@ -301,17 +274,6 @@ static void build_event_mask(const struct Core *core, UBYTE *parameters)
 }
 
 /**
- * wanted_simple_pairing() - Whether the controller can pair simply.
- * @core: the core
- *
- * Return: TRUE when it has Secure Simple Pairing.
- */
-static BOOL wanted_simple_pairing(const struct Core *core)
-{
-    return core_has_feature(core, HCI_FEATURE_SIMPLE_PAIRING);
-}
-
-/**
  * build_on() - A single octet that turns something on.
  * @core: the core
  * @parameters: the octet
@@ -320,17 +282,6 @@ static void build_on(const struct Core *core, UBYTE *parameters)
 {
     (void)core;
     parameters[0] = 1;
-}
-
-/**
- * wanted_inquiry_mode() - Whether inquiry results can carry more than the standard form.
- * @core: the core
- *
- * Return: TRUE when the controller reports RSSI with inquiry results.
- */
-static BOOL wanted_inquiry_mode(const struct Core *core)
-{
-    return core_has_feature(core, HCI_FEATURE_INQUIRY_RSSI);
 }
 
 /**
@@ -412,17 +363,6 @@ static void build_class(const struct Core *core, UBYTE *parameters)
 }
 
 /**
- * wanted_extended_response() - Whether the controller sends an extended inquiry response.
- * @core: the core
- *
- * Return: TRUE when it does.
- */
-static BOOL wanted_extended_response(const struct Core *core)
-{
-    return core_has_feature(core, HCI_FEATURE_EXTENDED_INQUIRY);
-}
-
-/**
  * build_extended_response() - The extended inquiry response: the local name.
  * @core: the core
  * @parameters: struct HciWriteExtendedInquiryResponse
@@ -463,31 +403,32 @@ static void build_scan(const struct Core *core, UBYTE *parameters)
 
 /* The steps, in the order they run. */
 static const struct BringupStep steps[] = {
-    {HCI_RESET, 0, 1, BRINGUP_FATAL, NULL, NULL, NULL},
-    {HCI_READ_LOCAL_VERSION_INFORMATION, 0, sizeof(struct HciLocalVersion), BRINGUP_FATAL, NULL, NULL,
+    {HCI_RESET, 0, 1, BRINGUP_FATAL, BRINGUP_ANY, NULL, NULL, NULL},
+    {HCI_READ_LOCAL_VERSION_INFORMATION, 0, sizeof(struct HciLocalVersion), BRINGUP_FATAL, BRINGUP_ANY, NULL, NULL,
      result_version},
-    {HCI_NO_OPERATION, 0, 0, BRINGUP_SETUP, NULL, NULL, NULL},
-    {HCI_READ_LOCAL_SUPPORTED_COMMANDS, 0, sizeof(struct HciLocalCommands), 0, wanted_commands, NULL,
+    {HCI_NO_OPERATION, 0, 0, BRINGUP_SETUP, BRINGUP_ANY, NULL, NULL, NULL},
+    {HCI_READ_LOCAL_SUPPORTED_COMMANDS, 0, sizeof(struct HciLocalCommands), 0, BRINGUP_ANY, wanted_from_1_2, NULL,
      result_commands},
-    {HCI_READ_LOCAL_SUPPORTED_FEATURES, 0, sizeof(struct HciLocalFeatures), BRINGUP_FATAL, NULL, NULL,
+    {HCI_READ_LOCAL_SUPPORTED_FEATURES, 0, sizeof(struct HciLocalFeatures), BRINGUP_FATAL, BRINGUP_ANY, NULL, NULL,
      result_features},
-    {HCI_READ_LOCAL_EXTENDED_FEATURES, 1, sizeof(struct HciLocalExtendedFeatures), 0, wanted_extended_features,
-     build_extended_features, result_extended_features},
-    {HCI_READ_BD_ADDR, 0, sizeof(struct HciLocalAddress), BRINGUP_FATAL, NULL, NULL, result_address},
-    {HCI_READ_BUFFER_SIZE, 0, sizeof(struct HciBufferSize), BRINGUP_FATAL, NULL, NULL, result_buffer_size},
-    {HCI_WRITE_LE_HOST_SUPPORT, sizeof(struct HciWriteLeHostSupport), 1, 0, wanted_le, build_le_host, NULL},
-    {HCI_LE_READ_BUFFER_SIZE, 0, sizeof(struct HciLeBufferSize), 0, wanted_le, NULL, result_le_buffer_size},
-    {HCI_LE_SET_EVENT_MASK, HCI_LE_EVENT_MASK_SIZE, 1, 0, wanted_le, build_le_event_mask, NULL},
-    {HCI_WRITE_SIMPLE_PAIRING_MODE, 1, 1, 0, wanted_simple_pairing, build_on, NULL},
-    {HCI_SET_EVENT_MASK, HCI_EVENT_MASK_SIZE, 1, BRINGUP_FATAL, wanted_event_mask, build_event_mask, NULL},
-    {HCI_WRITE_INQUIRY_MODE, 1, 1, 0, wanted_inquiry_mode, build_inquiry_mode, NULL},
-    {HCI_WRITE_DEFAULT_LINK_POLICY_SETTINGS, 2, 1, 0, wanted_link_policy, build_link_policy, NULL},
-    {HCI_WRITE_CONNECTION_ACCEPT_TIMEOUT, 2, 1, 0, NULL, build_accept_timeout, NULL},
-    {HCI_WRITE_LOCAL_NAME, HCI_NAME_SIZE, 1, 0, NULL, build_name, NULL},
-    {HCI_WRITE_CLASS_OF_DEVICE, HCI_CLASS_SIZE, 1, 0, NULL, build_class, NULL},
+    {HCI_READ_LOCAL_EXTENDED_FEATURES, 1, sizeof(struct HciLocalExtendedFeatures), 0, HCI_FEATURE_EXTENDED_FEATURES,
+     NULL, build_extended_features, result_extended_features},
+    {HCI_READ_BD_ADDR, 0, sizeof(struct HciLocalAddress), BRINGUP_FATAL, BRINGUP_ANY, NULL, NULL, result_address},
+    {HCI_READ_BUFFER_SIZE, 0, sizeof(struct HciBufferSize), BRINGUP_FATAL, BRINGUP_ANY, NULL, NULL,
+     result_buffer_size},
+    {HCI_WRITE_LE_HOST_SUPPORT, sizeof(struct HciWriteLeHostSupport), 1, 0, HCI_FEATURE_LE, NULL, build_le_host, NULL},
+    {HCI_LE_READ_BUFFER_SIZE, 0, sizeof(struct HciLeBufferSize), 0, HCI_FEATURE_LE, NULL, NULL, result_le_buffer_size},
+    {HCI_LE_SET_EVENT_MASK, HCI_LE_EVENT_MASK_SIZE, 1, 0, HCI_FEATURE_LE, NULL, build_le_event_mask, NULL},
+    {HCI_WRITE_SIMPLE_PAIRING_MODE, 1, 1, 0, HCI_FEATURE_SIMPLE_PAIRING, NULL, build_on, NULL},
+    {HCI_SET_EVENT_MASK, HCI_EVENT_MASK_SIZE, 1, BRINGUP_FATAL, BRINGUP_ANY, wanted_from_1_2, build_event_mask, NULL},
+    {HCI_WRITE_INQUIRY_MODE, 1, 1, 0, HCI_FEATURE_INQUIRY_RSSI, NULL, build_inquiry_mode, NULL},
+    {HCI_WRITE_DEFAULT_LINK_POLICY_SETTINGS, 2, 1, 0, BRINGUP_ANY, wanted_link_policy, build_link_policy, NULL},
+    {HCI_WRITE_CONNECTION_ACCEPT_TIMEOUT, 2, 1, 0, BRINGUP_ANY, NULL, build_accept_timeout, NULL},
+    {HCI_WRITE_LOCAL_NAME, HCI_NAME_SIZE, 1, 0, BRINGUP_ANY, NULL, build_name, NULL},
+    {HCI_WRITE_CLASS_OF_DEVICE, HCI_CLASS_SIZE, 1, 0, BRINGUP_ANY, NULL, build_class, NULL},
     {HCI_WRITE_EXTENDED_INQUIRY_RESPONSE, sizeof(struct HciWriteExtendedInquiryResponse), 1, 0,
-     wanted_extended_response, build_extended_response, NULL},
-    {HCI_WRITE_SCAN_ENABLE, 1, 1, 0, NULL, build_scan, NULL},
+     HCI_FEATURE_EXTENDED_INQUIRY, NULL, build_extended_response, NULL},
+    {HCI_WRITE_SCAN_ENABLE, 1, 1, 0, BRINGUP_ANY, NULL, build_scan, NULL},
 };
 
 #define BRINGUP_STEPS (sizeof(steps) / sizeof(steps[0]))
@@ -497,6 +438,19 @@ static const struct SetupModule *const setupModules[] = {
     &setupRealtek,
     &setupBroadcom,
 };
+
+/**
+ * bringup_wanted() - Whether a step's command is for the controller.
+ * @core: the core
+ * @step: the step
+ *
+ * Return: TRUE when the controller has what the step needs.
+ */
+static BOOL bringup_wanted(const struct Core *core, const struct BringupStep *step)
+{
+    return (BOOL)((step->feature == BRINGUP_ANY || core_has_feature(core, step->feature)) &&
+                  (step->wanted == NULL || step->wanted(core)));
+}
 
 /**
  * bringup_queue() - Queue a step's command.
@@ -590,7 +544,7 @@ static void bringup_step_done(struct Core *core, APTR context, const struct Comm
  */
 static BOOL bringup_setup(struct Core *core)
 {
-    if (core->bringup.setupDone)
+    if (core->bringup.loaded)
     {
         if (core->bringup.module == NULL || core->bringup.module->loaded == NULL)
         {
@@ -630,7 +584,7 @@ static void bringup_run(struct Core *core)
                 return;
             }
         }
-        else if (step->wanted == NULL || step->wanted(core))
+        else if (bringup_wanted(core, step))
         {
             if (!bringup_queue(core, step, bringup_step_done))
             {
@@ -680,7 +634,7 @@ void bringup_start(struct Core *core)
     }
     core->bringup.attempts++;
     core->bringup.step = 0;
-    core->bringup.setupDone = FALSE;
+    core->bringup.loaded = FALSE;
     core->bringup.module = NULL;
     core->realtek.dropped = FALSE;
 
@@ -713,16 +667,39 @@ void bringup_setup_done(struct Core *core, UBYTE result)
         return;
     }
     core_post(core, CORE_EVENT_FIRMWARE_DONE, 0, 0);
-    if (result == SETUP_NOTHING)
+    if (result == SETUP_CONTINUE)
     {
         core->bringup.step++;
     }
     else
     {
-        core->bringup.setupDone = (BOOL)(result == SETUP_LOADED);
+        core->bringup.loaded = (BOOL)(result == SETUP_LOADED);
         core->bringup.step = 0;
     }
     bringup_run(core);
+}
+
+/**
+ * bringup_command() - Send a command of the setup module.
+ * @core: the core
+ * @opcode: the command
+ * @parameters: its parameters
+ * @length: their length
+ * @done: what runs when it ends
+ *
+ * With the command queue full the module has failed.
+ */
+void bringup_command(struct Core *core, UWORD opcode, CONST_APTR parameters, ULONG length, CommandDone done)
+{
+    UBYTE *to = command_new(core, opcode, length);
+
+    if (to == NULL)
+    {
+        bringup_setup_done(core, SETUP_FAILED);
+        return;
+    }
+    core_copy(to, parameters, length);
+    command_send(core, done, NULL);
 }
 
 /**
@@ -736,7 +713,7 @@ static void bringup_replay(struct Core *core, UWORD opcode)
     {
         const struct BringupStep *step = &steps[index];
 
-        if (step->opcode == opcode && (step->wanted == NULL || step->wanted(core)))
+        if (step->opcode == opcode && bringup_wanted(core, step))
         {
             (void)bringup_queue(core, step, NULL);
         }

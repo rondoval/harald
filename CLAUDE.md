@@ -38,16 +38,18 @@ tests/run.sh host       # the logic tier and the gates (tests/README.md)
   first line of every source file is `/* SPDX-License-Identifier: MPL-2.0 */`.
 - Declare at first use. Full-word names. `return x;`. One `case` label per line. Amiga types.
 - Kernel-doc on every function, a trailing comment on every struct field. The gates check the
-  kernel-doc and that cyclomatic complexity stays below 10.
+  kernel-doc and the cyclomatic complexity: at most 10, or up to 15 with an entry and its reason in
+  `tests/complexity-allow.txt`.
 - No magic numbers. Enums have a fixed underlying type.
 - Hardware addresses come from the device tree, never from a literal. `btuart.device` takes a node
   only if `CDT_IsAvailable()` allows it and a pin only if `CDT_IsPinFree()` does.
 - Wire formats: packed structs with `le16()`/`le32()` for fixed layouts, length checked first; the
   bounds-checked reader for the rest.
 - No writable global data in `harald.library`: the link fails on it.
-- The portable code (`core/`, parts of `hid/` and `audio/`, `h4.c`, `ring.c`) makes no
-  operating-system calls and cannot include emu68-common's helpers. Everything else uses them
-  instead of writing its own.
+- The portable code is what `tests/host/CMakeLists.txt` builds: `core/`, parts of `hid/` and
+  `audio/`, `library/bonds.c`, `tools/words.c`, `prefs/listing.c`, `h4.c` and `ring.c`. It makes no
+  operating-system calls and cannot include emu68-common's helpers. Everything else uses those
+  (`external/emu68-common/include`) instead of writing its own.
 - The core has no clock. Whoever waits calls `core_time()` first thing after the wait, then hands it
   the packets.
 - Shared test code belongs in emu68-common's harness, not here.
@@ -61,8 +63,12 @@ tests/run.sh host       # the logic tier and the gates (tests/README.md)
   the lists of files copied and files to delete in both readmes.
 - **A firmware file:** its licence, a row and a checksum in `firmware/README.md`, `FIRMWARE` in
   `scripts/package.sh`, `dist/Install-Harald` and both readmes.
-- **A board for `btuart.device`:** its device tree in `tests/logic/test_board.py`.
-- **The version** is `project(VERSION)` in the top-level `CMakeLists.txt` and nowhere else.
+- **A board for `btuart.device`:** its device tree (emu68-common's `tests/trees`; `tests/trees` has
+  variants of them), `tests/logic/test_board.py`, both readmes, `dist/Install-Harald`,
+  `firmware/README.md` and the release notes.
+- **A new call of an interface:** a test that names it with `@pytest.mark.covers`.
+- **The version** is `project(VERSION)` in the top-level `CMakeLists.txt`. Two texts repeat it: the
+  line "This is release" in `README.md` and the first heading of `RELEASE-NOTES.md`.
 
 ## Finding things
 

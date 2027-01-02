@@ -214,7 +214,10 @@ static void request_power_cycle(struct BtuartUnit *unit, struct IOStdReq *reques
         request->io_Error = IOERR_NOCMD;
         return;
     }
-    unit_power_cycle(unit);
+    if (!unit_power_cycle(unit))
+    {
+        request->io_Error = IOERR_OPENFAIL;
+    }
 }
 
 /**

@@ -191,7 +191,7 @@
 (if (askbool
         (prompt "Install the driver for the built-in wireless chip?\n\n"
                 "btuart.device runs the chip on a Raspberry Pi 4, CM4, Pi 5 or CM5 "
-                "under Emu68 (PiStorm). Say No on any other machine.")
+                "under Emu68 26.0 or newer (PiStorm). Say No on any other machine.")
         (help "With btuart.device in DEVS:Harald/Transports the Pi's own chip appears as "
               "an adapter, beside any USB adapter. On a machine without the chip it finds "
               "nothing to run.")

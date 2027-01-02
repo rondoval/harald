@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# btuart.device: the HCI transport for the Bluetooth controller on a board's UART
+# btuart.device: the HCI transport for the wireless controller on a board's UART
 # (DEVS:Harald/Transports).
 
 include(sources.cmake)
@@ -11,8 +11,9 @@ add_executable(btuart_device
     stream.c
     request.c
     board.c
-    pl011.c
+    bcm2835.c
     bcm2712.c
+    pl011.c
     ns16550.c
     ${HARALD_BTUART_PORTABLE_SOURCES}
 )

@@ -2,7 +2,7 @@
 /*
  * ns16550.c - the back end for a 16550-compatible UART, the one the
  * Raspberry Pi 5 and the Compute Module 5 (BCM2712) wire to their
- * Bluetooth controller ("brcm,bcm7271-uart"). Written from the 16550's
+ * wireless controller ("brcm,bcm7271-uart"). Written from the 16550's
  * published register description.
  *
  * The SoC's UART has the 16550's registers, each in a little-endian
@@ -27,28 +27,25 @@
  * again: on the BCM2712 it was found cleared after a change of speed.
  */
 
-#include <iomem.h>
-
 #include "transport/btuart/uart.h"
 
-#define NS16550_STRIDE 4u           /* octets from one register to the next */
 #define NS16550_FIFO 32u            /* octets the transmit FIFO holds */
-#define NS16550_DIVISOR_LOW 0xFFu   /* the divisor's octet in DLL */
-#define NS16550_DIVISOR_SHIFT 8u    /* and the bits below the one in DLM */
+#define NS16550_DIVISOR_OCTET 0xFFu /* what DLL and DLM each hold of the divisor */
+#define NS16550_DIVISOR_SHIFT 8u    /* where DLM's octet starts in it */
 #define NS16550_EMPTY_POLLS 2000u   /* how often the last octet is looked for before the UART is stopped anyway */
 #define NS16550_SERVICE_ROUNDS 8u   /* interrupt causes handled in one service, at most */
 #define NS16550_SAMPLES 16u         /* the clock is divided by sixteen times the speed */
 
-/* Register numbers; the offset is the number times NS16550_STRIDE. */
+/* Register offsets. */
 enum Ns16550Register : ULONG
 {
-    NS16550_RBR = 0, /* receive buffer (read); THR, transmit (write); DLL with LCR_DLAB */
-    NS16550_IER = 1, /* interrupt enable; DLM with LCR_DLAB */
-    NS16550_IIR = 2, /* interrupt identification (read); FCR, FIFO control (write) */
-    NS16550_LCR = 3, /* line control */
-    NS16550_MCR = 4, /* modem control */
-    NS16550_LSR = 5, /* line status */
-    NS16550_MSR = 6, /* modem status */
+    NS16550_RBR = 0x00, /* receive buffer (read); THR, transmit (write); DLL with LCR_DLAB */
+    NS16550_IER = 0x04, /* interrupt enable; DLM with LCR_DLAB */
+    NS16550_IIR = 0x08, /* interrupt identification (read); FCR, FIFO control (write) */
+    NS16550_LCR = 0x0C, /* line control */
+    NS16550_MCR = 0x10, /* modem control */
+    NS16550_LSR = 0x14, /* line status */
+    NS16550_MSR = 0x18, /* modem status */
 };
 
 #define NS16550_THR NS16550_RBR
@@ -67,13 +64,13 @@ enum Ns16550Enable : ULONG
 /* NS16550_IIR: bit 0 clear means an interrupt is pending; bits 1 to 3 say which. */
 enum Ns16550Cause : ULONG
 {
-    NS16550_IIR_NONE = 1u << 0,      /* nothing pending */
-    NS16550_IIR_CAUSE = 0x0Eu,       /* the cause's bits */
-    NS16550_IIR_MODEM = 0x00u,       /* a modem line changed */
-    NS16550_IIR_EMPTY = 0x02u,       /* the transmit FIFO is empty */
-    NS16550_IIR_RECEIVE = 0x04u,     /* the receive FIFO reached its trigger level */
-    NS16550_IIR_STATUS = 0x06u,      /* a line error */
-    NS16550_IIR_TIMEOUT = 0x0Cu,     /* received octets have waited */
+    NS16550_IIR_NONE = 1u << 0,  /* nothing pending */
+    NS16550_IIR_CAUSE = 0x0Eu,   /* the cause's bits */
+    NS16550_IIR_MODEM = 0x00u,   /* a modem line changed */
+    NS16550_IIR_EMPTY = 0x02u,   /* the transmit FIFO is empty */
+    NS16550_IIR_RECEIVE = 0x04u, /* the receive FIFO reached its trigger level */
+    NS16550_IIR_STATUS = 0x06u,  /* a line error */
+    NS16550_IIR_TIMEOUT = 0x0Cu, /* received octets have waited */
 };
 
 /* NS16550_FCR. */
@@ -118,41 +115,6 @@ enum Ns16550Status : ULONG
 #define NS16550_LSR_ERRORS (NS16550_LSR_OVERRUN | NS16550_LSR_DAMAGED)
 
 /**
- * ns16550_register() - Where one of the UART's registers is.
- * @uart: the UART
- * @number: an enum Ns16550Register
- *
- * Return: its address.
- */
-static inline APTR ns16550_register(const struct Uart *uart, ULONG number)
-{
-    return (UBYTE *)uart->registers + number * NS16550_STRIDE;
-}
-
-/**
- * ns16550_read() - Read one of the UART's registers.
- * @uart: the UART
- * @number: an enum Ns16550Register
- *
- * Return: its value.
- */
-static inline ULONG ns16550_read(const struct Uart *uart, ULONG number)
-{
-    return mmio_read32(ns16550_register(uart, number));
-}
-
-/**
- * ns16550_write() - Write one of the UART's registers.
- * @uart: the UART
- * @number: an enum Ns16550Register
- * @value: what to write
- */
-static inline void ns16550_write(const struct Uart *uart, ULONG number, ULONG value)
-{
-    mmio_write32(value, ns16550_register(uart, number));
-}
-
-/**
  * ns16550_status() - Read the line status, keeping its errors.
  * @uart: the UART
  *
@@ -160,7 +122,7 @@ static inline void ns16550_write(const struct Uart *uart, ULONG number, ULONG va
  */
 static ULONG ns16550_status(struct Uart *uart)
 {
-    ULONG status = ns16550_read(uart, NS16550_LSR);
+    ULONG status = uart_read(uart, NS16550_LSR);
 
     uart->status |= status & NS16550_LSR_ERRORS;
 
@@ -205,7 +167,7 @@ static BOOL ns16550_fill(struct Uart *uart)
     {
         for (ULONG written = 0; written < NS16550_FIFO && uart->left != 0; written++)
         {
-            ns16550_write(uart, NS16550_THR, *uart->sending);
+            uart_write(uart, NS16550_THR, *uart->sending);
             uart->sending++;
             uart->left--;
         }
@@ -222,7 +184,7 @@ static BOOL ns16550_fill(struct Uart *uart)
  */
 static void ns16550_stop(struct Uart *uart)
 {
-    ns16550_write(uart, NS16550_IER, 0);
+    uart_write(uart, NS16550_IER, 0);
     for (ULONG poll = 0; poll < NS16550_EMPTY_POLLS; poll++)
     {
         if (ns16550_status(uart) & NS16550_LSR_IDLE)
@@ -230,8 +192,8 @@ static void ns16550_stop(struct Uart *uart)
             break;
         }
     }
-    ns16550_write(uart, NS16550_MCR, 0);
-    ns16550_write(uart, NS16550_FCR, NS16550_FCR_ENABLE | NS16550_FCR_CLEAR_RECEIVE | NS16550_FCR_CLEAR_SEND);
+    uart_write(uart, NS16550_MCR, 0);
+    uart_write(uart, NS16550_FCR, NS16550_FCR_ENABLE | NS16550_FCR_CLEAR_RECEIVE | NS16550_FCR_CLEAR_SEND);
     uart->left = 0;
     uart->status = 0;
 }
@@ -255,14 +217,14 @@ static void ns16550_line(struct Uart *uart, ULONG baud, UWORD flags)
     }
     ns16550_stop(uart);
     uart->flags = flags;
-    ns16550_write(uart, NS16550_LCR, NS16550_LCR_DLAB);
-    ns16550_write(uart, NS16550_DLL, divisor & NS16550_DIVISOR_LOW);
-    ns16550_write(uart, NS16550_DLM, (divisor >> NS16550_DIVISOR_SHIFT) & NS16550_DIVISOR_LOW);
-    ns16550_write(uart, NS16550_LCR, format);
-    ns16550_write(uart, NS16550_FCR, NS16550_FCR_ENABLE | NS16550_FCR_CLEAR_RECEIVE | NS16550_FCR_CLEAR_SEND |
+    uart_write(uart, NS16550_LCR, NS16550_LCR_DLAB);
+    uart_write(uart, NS16550_DLL, divisor & NS16550_DIVISOR_OCTET);
+    uart_write(uart, NS16550_DLM, (divisor >> NS16550_DIVISOR_SHIFT) & NS16550_DIVISOR_OCTET);
+    uart_write(uart, NS16550_LCR, format);
+    uart_write(uart, NS16550_FCR, NS16550_FCR_ENABLE | NS16550_FCR_CLEAR_RECEIVE | NS16550_FCR_CLEAR_SEND |
                                          NS16550_FCR_TRIGGER_HALF);
-    ns16550_write(uart, NS16550_MCR, ns16550_modem(uart));
-    ns16550_write(uart, NS16550_IER, NS16550_IER_RECEIVE | NS16550_IER_STATUS);
+    uart_write(uart, NS16550_MCR, ns16550_modem(uart));
+    uart_write(uart, NS16550_IER, NS16550_IER_RECEIVE | NS16550_IER_STATUS);
 }
 
 /**
@@ -275,7 +237,7 @@ static void ns16550_line(struct Uart *uart, ULONG baud, UWORD flags)
 static void ns16550_hold(struct Uart *uart, BOOL held)
 {
     uart->held = held;
-    ns16550_write(uart, NS16550_MCR, ns16550_modem(uart));
+    uart_write(uart, NS16550_MCR, ns16550_modem(uart));
 }
 
 /**
@@ -295,7 +257,7 @@ static BOOL ns16550_send(struct Uart *uart, const UBYTE *data, ULONG length)
     {
         return TRUE;
     }
-    ns16550_write(uart, NS16550_IER, ns16550_read(uart, NS16550_IER) | NS16550_IER_EMPTY);
+    uart_write(uart, NS16550_IER, uart_read(uart, NS16550_IER) | NS16550_IER_EMPTY);
 
     return FALSE;
 }
@@ -314,7 +276,7 @@ static ULONG ns16550_take(struct Uart *uart, UBYTE *octet)
     ULONG events = 0;
 
     uart->status = 0;
-    *octet = (UBYTE)ns16550_read(uart, NS16550_RBR);
+    *octet = (UBYTE)uart_read(uart, NS16550_RBR);
     if (status & NS16550_LSR_OVERRUN)
     {
         events |= UART_EVENT_OVERRUN;
@@ -375,19 +337,19 @@ static ULONG ns16550_cause(struct Uart *uart, ULONG cause, UBYTE *received, ULON
         {
             return 0;
         }
-        ns16550_write(uart, NS16550_IER, ns16550_read(uart, NS16550_IER) & ~(ULONG)NS16550_IER_EMPTY);
+        uart_write(uart, NS16550_IER, uart_read(uart, NS16550_IER) & ~(ULONG)NS16550_IER_EMPTY);
         return UART_EVENT_SENT;
     }
     if (cause == NS16550_IIR_MODEM)
     {
-        (void)ns16550_read(uart, NS16550_MSR);
+        (void)uart_read(uart, NS16550_MSR);
         return 0;
     }
     if (cause == NS16550_IIR_TIMEOUT && !(ns16550_status(uart) & NS16550_LSR_READY))
     {
         /* Only reading the receive register ends a time-out with nothing to read. Done for no other cause: an
          * octet that arrived just before the read would be lost */
-        (void)ns16550_read(uart, NS16550_RBR);
+        (void)uart_read(uart, NS16550_RBR);
         return 0;
     }
 
@@ -415,7 +377,7 @@ static ULONG ns16550_service(struct Uart *uart, UBYTE *received, ULONG room, ULO
     *count = 0;
     for (ULONG round = 0; round < NS16550_SERVICE_ROUNDS && *count < room; round++)
     {
-        ULONG identity = ns16550_read(uart, NS16550_IIR);
+        ULONG identity = uart_read(uart, NS16550_IIR);
 
         if (identity & NS16550_IIR_NONE)
         {

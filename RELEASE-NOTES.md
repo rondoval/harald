@@ -1,12 +1,16 @@
 # Release notes - Harald 0.2
 
-**Upgrading from 0.1:** run the installer and restart the Amiga.
+**Upgrading from 0.1:** run the installer and restart the Amiga. The Raspberry Pi's built-in chip now
+needs Emu68 26.0 or newer. If it is no longer found afterwards, the Raspberry Pi firmware files on
+your SD card may be old ones that leave the chip off: add `dtparam=krnbt=on` to `config.txt`, or
+update those files.
 
 ## New
 
-* **The built-in chip of the Raspberry Pi 5 and CM5** works, under Emu68 26.0 or newer.
-  It was tested on a CM5 Lite, where a speaker was paired and played to. Keyboards and mice have not
-  been tried there yet, nor has any of this on a Pi 5.
+* **The built-in chip of the Raspberry Pi 5 and CM5** is supported.
+  Tried: a CM5 Lite, where a speaker was paired and played to. Not tried yet: keyboards and mice
+  there, and a Raspberry Pi 5, whose first boards have an older version of the chip (BCM2712
+  stepping C0).
 
 ## Bug fixes
 
@@ -22,11 +26,9 @@
   the Prefs program) moves the sound there. Before, it stopped until a program started to play again.
 * **`dtoverlay=disable-bt` or `dtparam=krnbt=off` in the Pi's `config.txt` now keeps Harald off the
   built-in chip too.** Before, `btuart.device` started and tried to use the chip anyway.
-* **If the built-in chip is no longer found after this update,** the Raspberry Pi firmware files on
-  your SD card may be old ones that leave Bluetooth off. Add `dtparam=krnbt=on` to `config.txt`, or
-  update those files.
-* **The Raspberry Pi's built-in chip** is given a moment after its reset, which it can need when it
-  was just switched on.
+* **The Raspberry Pi's built-in chip and USB adapters with a Broadcom chip** are given a moment
+  after their reset, which they can need when they were just switched on.
+* **An adapter that fails while its firmware is loaded** no longer leaves that memory taken.
 * **Keyboards work with an `input.device` older than AmigaOS 3.2's,** dead keys and the repeat of a
   held key included. Before, only Caps Lock and some media keys arrived. Harald is still made for
   AmigaOS 3.2 and tested there.

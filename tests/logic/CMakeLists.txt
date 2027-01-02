@@ -87,10 +87,11 @@ emu68_logic_program(LogicUart
 # What btuart.device takes from the device tree (transport/btuart/board.c, bcm2712.c). It calls exec and two
 # resources through bases of its own, so there is no native build of it.
 emu68_logic_program(LogicBoard
-    SOURCES board.c ${PROJECT_SOURCE_DIR}/transport/btuart/board.c ${PROJECT_SOURCE_DIR}/transport/btuart/bcm2712.c
+    SOURCES board.c ${PROJECT_SOURCE_DIR}/transport/btuart/board.c
+            ${PROJECT_SOURCE_DIR}/transport/btuart/bcm2835.c ${PROJECT_SOURCE_DIR}/transport/btuart/bcm2712.c
             ${PROJECT_SOURCE_DIR}/transport/btuart/pl011.c ${PROJECT_SOURCE_DIR}/transport/btuart/ns16550.c
     INCLUDES ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/include
     OPTIONS ${HARALD_WARNINGS})
 set_source_files_properties(${PROJECT_SOURCE_DIR}/transport/btuart/board.c
-    ${PROJECT_SOURCE_DIR}/transport/btuart/bcm2712.c PROPERTIES
+    ${PROJECT_SOURCE_DIR}/transport/btuart/bcm2835.c ${PROJECT_SOURCE_DIR}/transport/btuart/bcm2712.c PROPERTIES
     COMPILE_DEFINITIONS __NOLIBBASE__)

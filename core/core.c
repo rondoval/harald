@@ -73,26 +73,6 @@ ULONG core_copy_text(char *to, ULONG size, const char *from)
 }
 
 /**
- * core_same_address() - Compare two device addresses.
- * @left: one address
- * @right: the other
- *
- * Return: TRUE when they are equal.
- */
-BOOL core_same_address(const UBYTE *left, const UBYTE *right)
-{
-    for (ULONG index = 0; index < HCI_ADDRESS_SIZE; index++)
-    {
-        if (left[index] != right[index])
-        {
-            return FALSE;
-        }
-    }
-
-    return TRUE;
-}
-
-/**
  * core_same_octets() - Compare two runs of octets.
  * @left: one run
  * @right: the other
@@ -111,6 +91,18 @@ BOOL core_same_octets(const UBYTE *left, const UBYTE *right, ULONG length)
     }
 
     return TRUE;
+}
+
+/**
+ * core_same_address() - Compare two device addresses.
+ * @left: one address
+ * @right: the other
+ *
+ * Return: TRUE when they are equal.
+ */
+BOOL core_same_address(const UBYTE *left, const UBYTE *right)
+{
+    return core_same_octets(left, right, HCI_ADDRESS_SIZE);
 }
 
 /**
@@ -219,8 +211,6 @@ void core_teardown(struct Core *core)
     }
     command_flush(core);
     timer_cancel(&core->timers, &core->bringup.timer);
-    timer_cancel(&core->timers, &core->realtek.timer);
-    timer_cancel(&core->timers, &core->broadcom.timer);
     core->firmwareWanted = FALSE;
     core->lineDone = NULL;
     le_reset(core);

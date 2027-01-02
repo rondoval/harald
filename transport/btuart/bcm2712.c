@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /*
  * bcm2712.c - the pin controller and the GPIO block of the BCM2712, the
- * chip of the Raspberry Pi 5, CM5 and Pi 500 (bcm2712.h).
+ * chip of the Raspberry Pi 5 and CM5 (board.h, bcm2712.h).
  *
  * Pins. A pin group of the device tree, or each of its subnodes, has
  * "pins" ("gpio24", ...), "function" ("uart0", "gpio") and at most one of
@@ -18,13 +18,10 @@
  * (github.com/raspberrypi/utils, pinctrl/gpiochip_bcm2712.c). D0 was
  * confirmed on a CM5 Lite; C0 has not been tried on a board.
  *
- * Power. The Bluetooth chip's power line is a line of the GPIO block: banks
+ * Power. The wireless chip's power line is a line of the GPIO block: banks
  * of 32 lines with a data and a direction register each. The firmware
  * leaves it an input.
  */
-
-#include <exec/execbase.h>
-#include <proto/exec.h>
 
 #include <debug.h>
 #include <devtree.h>
@@ -33,19 +30,20 @@
 
 #include "transport/btuart/bcm2712.h"
 
-#define PIN_PREFIX "gpio"           /* a pin's name: this and its number */
-#define PIN_FIRST 24u               /* the first pin the layouts cover */
-#define PIN_LAST 31u                /* and the last */
-#define PIN_SD_CLOCK 30u            /* the clock of the WiFi's SD bus: its function tells the stepping */
-#define PIN_UARTS 4u                /* uart0's pins: GPIO 24 (RTS), 25 (CTS), 26 (TXD), 27 (RXD) */
-#define FUNCTION_BITS 4u            /* a pin's function field */
-#define FUNCTION_MASK 0xFu          /* its mask */
-#define PULL_BITS 2u                /* a pin's pull field */
-#define PULL_MASK 0x3u              /* its mask */
-#define GPIO_BANK_LINES 32u         /* lines in a bank of the GPIO block */
-#define GPIO_BANK_STRIDE 0x20u      /* octets from one bank's registers to the next */
-#define GPIO_DATA 0x04u             /* in a bank: the lines' levels */
-#define GPIO_DIRECTION 0x08u        /* in a bank: the lines' directions, 1 for an input */
+#define PIN_PREFIX "gpio"      /* a pin's name: this and its number */
+#define PIN_FIRST 24u          /* the first pin the layouts cover */
+#define PIN_LAST 31u           /* and the last */
+#define PIN_SD_CLOCK 30u       /* the clock of the WiFi's SD bus: its function tells the stepping */
+#define PIN_UARTS 4u           /* uart0's pins: GPIO 24 (RTS), 25 (CTS), 26 (TXD), 27 (RXD) */
+#define FUNCTION_BITS 4u       /* a pin's function field */
+#define FUNCTION_MASK 0xFu     /* its mask */
+#define FUNCTION_PLAIN_GPIO 0u /* the field of a pin that is a plain GPIO, on both steppings */
+#define PULL_BITS 2u           /* a pin's pull field */
+#define PULL_MASK 0x3u         /* its mask */
+#define GPIO_BANK_LINES 32u    /* lines in a bank of the GPIO block */
+#define GPIO_BANK_STRIDE 0x20u /* octets from one bank's registers to the next */
+#define GPIO_DATA 0x04u        /* in a bank: the lines' levels */
+#define GPIO_DIRECTION 0x08u   /* in a bank: the lines' directions, 1 for an input */
 
 /* What a pin is switched to. */
 enum Bcm2712Function : UBYTE
@@ -226,7 +224,7 @@ static BOOL bcm2712_pin_node(APTR DeviceTreeBase, APTR controller, APTR key, str
  *
  * Return: FALSE when a driver may not take the pin controller or one of the pins.
  */
-BOOL bcm2712_pin_group(APTR DeviceTreeBase, APTR group, struct Board *board)
+static BOOL bcm2712_pin_group(APTR DeviceTreeBase, APTR group, struct Board *board)
 {
     APTR controller = DT_GetParent(group);
     BOOL usable = bcm2712_pin_node(DeviceTreeBase, controller, group, board);
@@ -243,14 +241,11 @@ BOOL bcm2712_pin_group(APTR DeviceTreeBase, APTR group, struct Board *board)
  * bcm2712_set_pins() - Switch the board's pins, each one's pull resistor first.
  * @board: the board
  *
- * Interrupts are disabled by the caller: the registers hold other drivers'
- * pins too.
- *
  * Return: FALSE, nothing switched, when the chip's stepping cannot be told.
  */
-BOOL bcm2712_set_pins(const struct Board *board)
+static BOOL bcm2712_set_pins(const struct Board *board)
 {
-    UBYTE *registers = board->gpioRegisters;
+    UBYTE *registers = board->pinRegisters;
     const struct Bcm2712Layout *layout = bcm2712_layout(registers);
 
     for (ULONG index = 0; layout != NULL && index < board->pinCount; index++)
@@ -259,7 +254,7 @@ BOOL bcm2712_set_pins(const struct Board *board)
         ULONG place = pin->number - PIN_FIRST;
         ULONG pullBit = layout->pullShift + place * PULL_BITS;
         ULONG functionBit = place * FUNCTION_BITS;
-        ULONG function = pin->function == BCM2712_FUNCTION_UART0 ? layout->uart0[place] : 0;
+        ULONG function = pin->function == BCM2712_FUNCTION_UART0 ? layout->uart0[place] : FUNCTION_PLAIN_GPIO;
 
         if (pin->pull != BCM2712_PULL_KEEP)
         {
@@ -273,23 +268,22 @@ BOOL bcm2712_set_pins(const struct Board *board)
     return (BOOL)(layout != NULL);
 }
 
+const struct BoardPinController pinsBcm2712C0 = {"brcm,bcm2712c0-pinctrl", bcm2712_pin_group, bcm2712_set_pins};
+const struct BoardPinController pinsBcm2712D0 = {"brcm,bcm2712d0-pinctrl", bcm2712_pin_group, bcm2712_set_pins};
+
 /**
  * bcm2712_power() - Drive the power line of the GPIO block.
  * @board: the board, its power line one of the block's
  * @on: TRUE to switch the controller on
  *
  * The level is set first and the line made an output then, so that it never
- * drives an old level. The other lines of the two registers are other
- * drivers', so nobody may come between reading and writing them.
+ * drives an old level. Called with interrupts disabled.
  */
 void bcm2712_power(const struct Board *board, BOOL on)
 {
-    struct ExecBase *SysBase = board->sysBase;
     UBYTE *bank = (UBYTE *)board->powerRegisters + board->powerLine / GPIO_BANK_LINES * GPIO_BANK_STRIDE;
     ULONG mask = 1u << (board->powerLine % GPIO_BANK_LINES);
 
-    Disable();
     mmio_update32((volatile __le32 *)(bank + GPIO_DATA), mask, on != board->powerActiveLow ? mask : 0);
     mmio_clear32((volatile __le32 *)(bank + GPIO_DIRECTION), mask);
-    Enable();
 }

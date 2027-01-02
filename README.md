@@ -26,10 +26,8 @@ with real devices and what has not: please read it.
   - a USB adapter, with the Neptune USB stack 6.4 or newer: its `bthci.usbclass` carries the
     adapter's traffic. After installing Neptune, open Neptune USB once and save, so that the
     class loads at every start.
-  - the built-in chip of a Raspberry Pi 4, CM4, Pi 5 or CM5 under Emu68 (PiStorm),
-    through Harald's own `btuart.device`. It needs `devicetree.resource`, an interrupt library
-    (`interrupt.library`, or `gic400.library` where Emu68 has none) and, on the Pi 4 and CM4,
-    `mailbox.resource`, which Emu68 provides. The Pi 5 and CM5 need Emu68 26.0 or newer.
+  - the built-in chip of a Raspberry Pi 4, CM4, Pi 5 or CM5 in a PiStorm, with Emu68 26.0 or
+    newer, through Harald's own `btuart.device`.
 
   The firmware these controllers need is in the archive, and the Installer copies it to
   `DEVS:Firmware/`.
@@ -125,6 +123,7 @@ publish a trace that covers a pairing you still use.
 
 ## Known limits
 
+- **One sound stream at a time.** A second program that asks for the AHI mode is refused.
 - **Sound is encoded as SBC only,** the codec every headphone must understand. aptX, AAC, LDAC
   and the like are not offered.
 - **The headphones' play, pause and skip buttons do nothing yet.** Their volume works.

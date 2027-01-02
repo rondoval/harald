@@ -16,9 +16,11 @@
 
 #include <exec/types.h>
 
+#include <iomem.h>
+
 struct Uart;
 
-/* What uart_service() found. */
+/* What the interrupt's service found. */
 enum UartEvent : ULONG
 {
     UART_EVENT_MINE = 1u << 0,       /* the UART had asked for the interrupt */
@@ -78,7 +80,30 @@ struct Uart
     BOOL                  held;      /* the far end is kept from sending */
 };
 
-extern const struct UartOps uartPl011;
-extern const struct UartOps uartNs16550;
+extern const struct UartOps uartPl011;   /* Raspberry Pi 4, CM4 */
+extern const struct UartOps uartNs16550; /* Raspberry Pi 5, CM5 */
+
+/**
+ * uart_read() - Read one of a UART's registers; for the back ends.
+ * @uart: the UART
+ * @offset: the register, as octets from the first one
+ *
+ * Return: its value.
+ */
+static inline ULONG uart_read(const struct Uart *uart, ULONG offset)
+{
+    return mmio_read32((const UBYTE *)uart->registers + offset);
+}
+
+/**
+ * uart_write() - Write one of a UART's registers; for the back ends.
+ * @uart: the UART
+ * @offset: the register, as octets from the first one
+ * @value: what to write
+ */
+static inline void uart_write(const struct Uart *uart, ULONG offset, ULONG value)
+{
+    mmio_write32(value, (UBYTE *)uart->registers + offset);
+}
 
 #endif /* BTUART_UART_H */

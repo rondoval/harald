@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/*
+ * power-reserved.dts - no board: the CM4 with an Emu68 that keeps the firmware's GPIO expander, where
+ * the controller's power line is.
+ */
+/include/ "cm4-guest.dts"
+
+/ {
+	soc {
+		firmware {
+			gpio {
+				status = "reserved";
+			};
+		};
+	};
+};

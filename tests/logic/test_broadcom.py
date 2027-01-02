@@ -90,9 +90,8 @@ def load(core, content: bytes | None):
     """Bring a BCM4345C0 on a UART up through every step of a download: the power cycle, the file,
     the speed change, the wait, the commands, the way back to the power-up speed, the restart, and
     on the firmware the speed again and the address."""
-    return identified(core, give(core, content), "auto",
-                "line=1", "auto", f"tick={MINIDRIVER_WAIT}", "auto", "line=1", f"tick={LAUNCH_WAIT}", "auto",
-                *RESET_WAITED, "line=1", "auto")
+    return identified(core, give(core, content), "auto", "line=1", "auto", f"tick={MINIDRIVER_WAIT}", "auto", "line=1",
+                      f"tick={LAUNCH_WAIT}", "auto", *RESET_WAITED, "line=1", "auto")
 
 
 @pytest.mark.covers("core_line", "core_line_done", "CORE_EVENT_LINE_WANTED")

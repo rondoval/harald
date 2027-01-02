@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /*
- * board.h - what the board says about its Bluetooth controller: which UART
+ * board.h - what the board says about its wireless controller: which UART
  * it is on, how fast the line may run, the address the platform has for
  * it, and how its power is switched. Everything is read from the device
- * tree the firmware hands over; nothing is configured. mailbox.resource is
- * opened only where the tree points to the firmware (the Pi 4 and CM4).
+ * tree the firmware hands over; nothing is configured. Where the tree points
+ * to the firmware (the Pi 4 and CM4), mailbox.resource asks it.
  */
 
 #ifndef BTUART_BOARD_H
@@ -29,9 +29,9 @@ enum BoardPower : UBYTE
     BOARD_POWER_GPIO,    /* a line of the BCM2712's GPIO block, driven directly */
 };
 
-#define BOARD_PINS_MAX 8u /* the UART's signals a board may name: four are used */
+#define BOARD_PINS_MAX 8u /* the pins a board may name: the UART's four, and the power line on a Pi 5 */
 
-/* One of the UART's signals, as the device tree gives it. */
+/* One pin, as the device tree gives it. */
 struct BoardPin
 {
     UBYTE number;   /* the pin */
@@ -39,23 +39,22 @@ struct BoardPin
     UBYTE pull;     /* its pull resistor, as the pin controller's kind counts it */
 };
 
-struct BoardPinController; /* a kind of pin controller; board.c knows them */
+struct BoardPinController;
 
 /* The board. */
 struct Board
 {
-    struct ExecBase      *sysBase;                    /* exec.library */
     const struct UartOps *uartOps;                    /* the kind of UART the controller is on */
     APTR                  uartRegisters;              /* where the 68k side reaches its registers */
     ULONG                 uartClock;                  /* the clock its speed is divided from, in Hz */
     struct dt_interrupt   interrupt;                  /* its interrupt, as the device tree names it */
     ULONG                 maxBaud;                    /* the fastest line speed the board takes */
     struct clock          clock;                      /* what the waits of the pins' setup are timed with */
-    APTR                  gpioRegisters;              /* the pin controller, for the UART's pins */
+    APTR                  pinRegisters;               /* the pin controller, for the UART's pins */
     const struct BoardPinController *pinController;   /* its kind */
-    struct BoardPin       pins[BOARD_PINS_MAX];       /* the UART's signals */
+    struct BoardPin       pins[BOARD_PINS_MAX];       /* the UART's pins */
     ULONG                 pinCount;                   /* how many the device tree named */
-    APTR                  mailboxBase;                /* mailbox.resource; NULL where the tree needs none */
+    APTR                  mailboxBase;                /* mailbox.resource; NULL without it */
     APTR                  powerRegisters;             /* the GPIO block of the power line (BOARD_POWER_GPIO) */
     const struct H4Extra *extras;                     /* the chip's own packet types */
     ULONG                 extraCount;                 /* how many */
@@ -67,9 +66,27 @@ struct Board
     char                  chip[HCIT_NAME_SIZE];       /* the chip, as the device tree names it */
 };
 
+/* One kind of pin controller. */
+struct BoardPinController
+{
+    const char *compatible; /* the device-tree "compatible" string it has */
+
+    /* Take the pins of a pin group with board_take_pin(). FALSE: a driver may not take one of them. */
+    BOOL (*group)(APTR DeviceTreeBase, APTR group, struct Board *board);
+
+    /* Switch the board's pins, with interrupts disabled. FALSE, nothing
+     * switched: its registers are not as the device knows them. */
+    BOOL (*set)(const struct Board *board);
+};
+
+extern const struct BoardPinController pinsBcm2711;   /* Raspberry Pi 4, CM4 */
+extern const struct BoardPinController pinsBcm2835;   /* Raspberry Pi 3 and older */
+extern const struct BoardPinController pinsBcm2712C0; /* Raspberry Pi 5, CM5 */
+extern const struct BoardPinController pinsBcm2712D0; /* the same, in a tree that names the chip's stepping D0 */
+
 BOOL board_find(struct ExecBase *SysBase, struct Board *board);
 BOOL board_take_pin(APTR DeviceTreeBase, APTR controller, struct BoardPin pin, struct Board *board);
-BOOL board_pins(const struct Board *board);
-void board_power(const struct Board *board, BOOL on);
+BOOL board_set_pins(struct ExecBase *SysBase, const struct Board *board);
+void board_power(struct ExecBase *SysBase, const struct Board *board, BOOL on);
 
 #endif /* BTUART_BOARD_H */

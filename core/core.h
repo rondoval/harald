@@ -73,7 +73,7 @@ enum CoreDiscover : UBYTE
 enum CoreBus : UBYTE
 {
     CORE_BUS_USB = 1,     /* identified by the USB numbers */
-    CORE_BUS_UART = 2,    /* identified by its version alone */
+    CORE_BUS_UART = 2,    /* taken for a Broadcom chip until its version is read */
     CORE_BUS_VIRTUAL = 3, /* a test controller */
 };
 

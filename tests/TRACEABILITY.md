@@ -366,7 +366,7 @@ Written by the suite's host tier (`run.sh host` rewrites it): every item the sui
 | ring_put | `logic/test_transport.py::test_packets_come_out_of_the_ring_whole_and_in_the_order_they_went_in` |
 | ring_next | `logic/test_transport.py::test_packets_come_out_of_the_ring_whole_and_in_the_order_they_went_in` |
 | ring_take | `logic/test_transport.py::test_packets_come_out_of_the_ring_whole_and_in_the_order_they_went_in` |
-| board_find | `logic/test_board.py::test_the_cm4_s_controller_is_found_whether_or_not_emu68_marks_its_own_pins`, `logic/test_board.py::test_the_pi_5_s_controller_is_found_on_every_emu68_that_has_its_registers` |
-| board_take_pin | `logic/test_board.py::test_the_pi_5_s_controller_is_found_on_every_emu68_that_has_its_registers` |
-| board_pins | `logic/test_board.py::test_the_cm4_s_pins_are_set_and_no_register_of_emu68_s_is_touched`, `logic/test_board.py::test_the_pi_5_s_pins_are_set_where_the_chip_s_stepping_has_them` |
+| board_find | `logic/test_board.py::test_the_cm4_s_controller_is_found_whether_or_not_emu68_marks_its_own_pins`, `logic/test_board.py::test_the_pi_5_s_controller_is_found_on_emu68_26_0_and_on_those_with_a_guest_tree` |
+| board_take_pin | `logic/test_board.py::test_the_pi_5_s_controller_is_found_on_emu68_26_0_and_on_those_with_a_guest_tree` |
+| board_set_pins | `logic/test_board.py::test_the_cm4_s_pins_are_set_and_no_register_of_emu68_s_is_touched`, `logic/test_board.py::test_the_pi_5_s_pins_are_set_where_the_chip_s_stepping_has_them` |
 | board_power | `logic/test_board.py::test_the_pi_5_s_power_line_is_its_gpio_block_s_and_no_other_line_changes`, `logic/test_board.py::test_the_power_line_is_the_expander_s_and_follows_its_polarity` |
