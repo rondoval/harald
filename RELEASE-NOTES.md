@@ -8,9 +8,9 @@ update those files.
 ## New
 
 * **The built-in chip of the Raspberry Pi 5 and CM5** is supported.
-  Tried: a CM5 Lite, where a speaker was paired and played to. Not tried yet: keyboards and mice
-  there, and a Raspberry Pi 5, whose first boards have an older version of the chip (BCM2712
-  stepping C0).
+  Tried: a Raspberry Pi 5 and a CM5 Lite, where headphones or a speaker were paired and played to.
+  Not tried yet: keyboards and mice there, and the first Raspberry Pi 5 boards, which have an older
+  version of the main chip (BCM2712 stepping C0).
 
 ## Bug fixes
 
